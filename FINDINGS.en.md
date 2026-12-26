@@ -1,0 +1,28 @@
+# Findings
+
+> **Language / Sprache:** **English (`FINDINGS.en.md`)** | [Deutsch (`FINDINGS.de.md`)](FINDINGS.de.md)
+
+What the tests found in products and specifications. A finding stays here until it is mended. The tests expect it, and turn red when it is gone.
+
+Tested on 2026-12-26 under Windows: charging station and CSMS of [EVChargingTestEnvironment](https://github.com/OpenChargingCloud/EVChargingTestEnvironment) `4c3a2ce`, with Hermod `fd6bc3c1`.
+
+| No. | Product | Requirement | Level | State |
+|---|---|---|---|---|
+| F-01 | Charging station | `EVQI-NET-OCPP-SSH-05` | should | open |
+| F-02 | CSMS | `EVQI-NET-OCPP-SSH-05` | should | open |
+
+All other requirements that apply to the two products were met.
+
+## F-01: The station goes on after a WELCOME without a subprotocol
+
+The station offers `ocpp2.1` and `ocpp2.0.1`. When the server answers with a WELCOME that names no subprotocol, the station keeps the connection and sends a `StatusNotification`. Both sides then only assume which version of OCPP is spoken.
+
+It should end the connection with CLOSE `1002` ([OCPP over SSH][paper], section 3.3). The cause is in Hermod's `SshMessageClient`: it checks the name of a subprotocol, but not whether there is one.
+
+## F-02: The CSMS welcomes a HELLO without subprotocols
+
+A client that offers no subprotocol gets a WELCOME without one. The CSMS should answer with REFUSED `unsupported-subprotocol` (same section). The cause is in Hermod's `SshMessageServer`: it chooses a subprotocol only where some were offered.
+
+Both deviations were known before; the paper lists them in section 12.3. It was the task of the bench to find them without being told.
+
+[paper]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureConnections/SSH-Transport.md

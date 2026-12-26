@@ -1,0 +1,11 @@
+# Build results
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+
+# Test results and the transcripts of the runs
+[Tt]est[Rr]esult*/
+artifacts/
+*.trx

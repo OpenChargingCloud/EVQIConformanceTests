@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The other end of the product under test. TLS comes from .NET, the
+       WebSocket and the frames over SSH are written here, and Hermod gives the
+       SSH transport below them. -->
+
+  <PropertyGroup>
+    <RootNamespace>cloud.charging.open.EVQI.Conformance.Bench</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EVQIConformance.Core\EVQIConformance.Core.csproj" />
+    <ProjectReference Include="..\..\libs\EVChargingTestEnvironment\libs\Hermod\Hermod\Hermod.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The transcript, the monitors and the verdicts. It references nothing of
+       what is tested, and nothing of the bench: whoever wants to judge a
+       published transcript again needs this project alone. -->
+
+  <PropertyGroup>
+    <RootNamespace>cloud.charging.open.EVQI.Conformance</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
+
+</Project>

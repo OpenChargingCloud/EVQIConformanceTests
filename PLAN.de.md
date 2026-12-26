@@ -2,9 +2,9 @@
 
 > **Sprache / Language:** [English (`PLAN.en.md`)](PLAN.en.md) | **Deutsch (`PLAN.de.md`)**
 
-**Entwurf 0.12**, 2026-12-26 (Namen der Subprotokolle und Entscheidungen im OCPI-Papier; siehe 3.4)
+**Entwurf 0.13**, 2026-12-26 (Beginn der Umsetzung mit dem Transportmodul; Stand am Anfang von Kapitel 9)
 
-Stand der Quellen: Whitepapers `7dcaa66`, EVChargingTestEnvironment `0e73a04`, ChargyCore.NET `289ddb0`.
+Stand der Quellen: Whitepapers `7dcaa66`, EVChargingTestEnvironment `4c3a2ce`, ChargyCore.NET `289ddb0`.
 
 ---
 
@@ -95,7 +95,7 @@ Ohne nummerierte, eindeutige Anforderungen gibt es nichts zu zertifizieren. **Ph
 | `EVQI-NET-CRYPTO` | Ablehnung falscher Signaturen, ungültiger Schlüsselanteile und schwacher Verfahren | Testvektoren für SSH und QUIC, einzelne Kryptotests | keine systematischen Negativvektoren gefunden, Wycheproof nur im SSH-Plan genannt |
 | `EVQI-NET-WS` | RFC 6455: Handshake, Subprotokoll, Frames, Close-Codes, Grenzen | Autobahn in beide Richtungen, viele eigene Tests in Hermod | Anwendung auf fremde Produkte |
 | `EVQI-NET-SSH` | Host-Key-Prüfung, Strict KEX, Algorithmen, Anmeldung | SSHConformanceTests mit neun fremden Implementierungen | Anwendung auf fremde Produkte |
-| `EVQI-NET-OCPP-SSH` | Subsystem `ocpp@open.charging.cloud`: HELLO, Frames, Identität, Rechte | [Papier][ocpp-ssh] mit Testvektoren, End-to-End-Tests | Vektoren stammen aus Hermods eigenem Encoder; kein unabhängiger Codec, keine zweite Implementierung bekannt |
+| `EVQI-NET-OCPP-SSH` | Subsystem `ocpp@open.charging.cloud`: HELLO, Frames, Identität, Rechte | [Papier][ocpp-ssh] mit Testvektoren, End-to-End-Tests | Vektoren stammen aus Hermods eigenem Encoder. Für die Frames gibt es zwei unabhängige Codecs (AsyncSSH in SSHConformanceTests und der des Prüfstands), die Vektoren sind damit aber noch nicht gegengerechnet; keine zweite Implementierung von OCPP darüber bekannt |
 | `EVQI-NET-OCPI-WS` | OCPI-Module als Nachrichten über WebSocket: Subprotokolle `ocpi2.3.0`, `ocpi2.2.1`, `ocpi2.1.1` und `ocpi` als Default-Namespace, andere Versionen und Hersteller-Varianten im Namen der Aktion, Rechte je Partei | [Papier, Entwurf 0.3][ocpi-messages] mit allen Modulen; Code in [WWCP_OCPI][wwcp-ocpi] | Papier noch nicht freigegeben; im Code bisher sieben Nachrichten, keine für 2.1.1; Namespaces und Versionen in Aktionen fehlen noch |
 | `EVQI-NET-OCPI-SSH` | dieselben Nachrichten über das Subsystem `ocpi@open.charging.cloud` | Code und Tests in [WWCP_OCPI][wwcp-ocpi], ein End-to-End-Aufbau | wie bei WebSocket |
 | `EVQI-NET-CBOR` | Metrological CBOR statt JSON: im Mischbetrieb mit JSON auf derselben Verbindung (Text- und Binary-Frames), deterministische Kodierung, Größen mit Einheit, kein Rückfall auf JSON, wenn CBOR fest eingestellt ist | [Papier][ocpp-cbor] mit Umsetzung für OCPP 2.1 und 1.6, eigene Tests | bei OCPI stehen die Einheiten im [Entwurf][ocpi-messages], der Code übersetzt JSON aber nur allgemein nach CBOR; keine zweite Implementierung bekannt; der Mischbetrieb fehlt noch im Code, dort hat jede Verbindung eine feste Kodierung |
@@ -449,8 +449,9 @@ conformance/  Tests je Modul
 interop/      Fremdimplementierungen
 corpus/       Verläufe mit bekanntem Urteil
 libs/         Submodule, darunter EVChargingTestEnvironment
-FINDINGS.md   Befunde in Spezifikation und Implementierungen
-*.md, *.de.md jede Dokumentation auf Englisch und auf Deutsch
+FINDINGS.*.md Befunde in Spezifikation und Implementierungen
+*.en.md, *.de.md  jede Dokumentation auf Englisch und auf Deutsch;
+              nur das englische README heißt README.md, weil GitHub allein das anzeigt
 ```
 
 **Prüflingsadapter** übernehmen die Handgriffe in dieser Reihenfolge: herstellerneutrale Test-API, Nachrichten aus dem Papier *Advanced Diagnostics* (`SwipeRFIDCard`, `AttachCable`), Weboberfläche mit LLM, Mensch mit Anleitung. Für den Versionslauf zählen nur Adapter ohne Menschen. Der Adapter steht im Beleg, denn eine simulierte Karte beweist nichts über den Kartenleser.
@@ -490,6 +491,20 @@ FINDINGS.md   Befunde in Spezifikation und Implementierungen
 ## 9. Arbeitspakete
 
 Größe **S / M / L** ist relativ zueinander gemeint und keine Zeitangabe.
+
+**Stand am 2026-12-26.** Der erste Durchstich des Transportmoduls läuft: zwölf Anforderungen, Station und CSMS als Prüflinge, über WSS und SSH. Noch ist kein Arbeitspaket ganz abgeschlossen.
+
+| AP | Vorhanden | Es fehlt |
+|---|---|---|
+| 0.2 | Repository, Submodul, Lizenz AGPL 3.0 (entschieden am 2026-12-26), Build unter Windows | CI, Debian |
+| 1.1 | Format `evqi-catalogue/1`, beide Sprachen je Anforderung, mit Tests | Versionsregeln, CI-Prüfung |
+| 1.2 | Minimalfassung für M1 in `catalogue/EVQI-NET.yaml` | alles Weitere aus 3.4 |
+| 2.1 | Verlauf `evqi-transcript/1` für WebSocket und SSH | CBOR, OCPI, Zeit |
+| 2.2 | Monitore mit Fristen; jeder Fail nennt die Ereignisse | |
+| 3.2 | fremde CA, falscher Name, fremder Host-Key, falsches und fehlendes Subprotokoll, ungültiges UTF-8, falsche Zugangsdaten | Strict KEX, kaputte und zu große Frames |
+| 3.6 | Station und CSMS geprüft, zwei [Befunde](FINDINGS.de.md) | Local Controller, Zeit |
+
+Für M1 fehlen damit noch AP 3.1 in Minimalfassung, das Feldwerkzeug (3.11) und der Beleg (4.1 bis 4.3, 4.7).
 
 ### Phase 0: Klärung
 

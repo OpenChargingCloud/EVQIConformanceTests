@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/conformance/">
+    <Project Path="conformance/EVQIConformance.Core.Tests/EVQIConformance.Core.Tests.csproj" />
+    <Project Path="conformance/EVQIConformance.Transport.Tests/EVQIConformance.Transport.Tests.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/EVQIConformance.Bench/EVQIConformance.Bench.csproj" />
+    <Project Path="src/EVQIConformance.Core/EVQIConformance.Core.csproj" />
+  </Folder>
+</Solution>

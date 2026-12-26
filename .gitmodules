@@ -1,0 +1,3 @@
+[submodule "libs/EVChargingTestEnvironment"]
+	path = libs/EVChargingTestEnvironment
+	url = https://github.com/OpenChargingCloud/EVChargingTestEnvironment.git

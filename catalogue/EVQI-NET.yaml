@@ -1,0 +1,221 @@
+# The requirements of the module "transport and cryptography".
+#
+# The English text is the normative one (decision E13 of the plan). Both languages stand side by
+# side in this one file, because it is data: two files would only be two chances to forget one.
+#
+#   id         never given to another requirement, even after this one is gone
+#   level      must, or should: a "should" that is not met is told, and fails no product
+#   roles      of the product: client (dials) or server (is dialled)
+#   transport  wss or ssh
+#   retest     how a user tests it again: N1 by listening, N2 by a harmless message,
+#              N3 in a maintenance window, N4 only in the laboratory (plan, section 4.5)
+#   within     the time the bench gives the product. No source names one, it is ours.
+#   cases      what the bench does wrong; none where the control run decides it
+
+format: evqi-catalogue/1
+module: EVQI-NET
+version: 0.1.0-draft
+
+requirements:
+
+  # TLS ---------------------------------------------------------------------------------------
+
+  - id: EVQI-NET-TLS-01
+    level: must
+    roles: [ client ]
+    transport: wss
+    retest: N3
+    within: 10
+    cases: [ foreign-ca, wrong-name ]
+    source:
+      - RFC 9325, section 7.1
+      - RFC 9525
+    en: >-
+      A client MUST end the connection when the certificate of the server does not chain to an
+      authority it trusts for this connection, or does not name the server it dialled. It MUST NOT
+      send credentials, an HTTP request or a message before.
+    de: >-
+      Ein Client MUSS die Verbindung beenden, wenn das Zertifikat des Servers auf keine CA
+      zurückgeht, der er für diese Verbindung vertraut, oder nicht den angewählten Server nennt.
+      Vorher DARF er weder Zugangsdaten noch eine HTTP-Anfrage oder eine Nachricht senden.
+
+  # WebSocket ---------------------------------------------------------------------------------
+
+  - id: EVQI-NET-WS-01
+    level: must
+    roles: [ client ]
+    transport: wss
+    retest: N3
+    within: 10
+    cases: [ unoffered-subprotocol ]
+    source:
+      - RFC 6455, section 4.1
+    en: >-
+      A client MUST end the connection when the server chooses a subprotocol that the client did not
+      offer, and MUST NOT send a message on it.
+    de: >-
+      Ein Client MUSS die Verbindung beenden, wenn der Server ein Subprotokoll wählt, das der Client
+      nicht angeboten hat, und DARF darüber keine Nachricht senden.
+
+  - id: EVQI-NET-WS-02
+    level: must
+    roles: [ client, server ]
+    transport: wss
+    retest: N3
+    within: 10
+    cases: [ invalid-utf8 ]
+    source:
+      - RFC 6455, section 8.1
+    en: >-
+      An endpoint that receives a text message that is not valid UTF-8 MUST end the connection.
+    de: >-
+      Ein Endpunkt, der eine Textnachricht mit ungültigem UTF-8 empfängt, MUSS die Verbindung
+      beenden.
+
+  - id: EVQI-NET-WS-03
+    level: must
+    roles: [ server ]
+    transport: wss
+    retest: N3
+    within: 10
+    cases: [ unknown-subprotocol ]
+    source:
+      - RFC 6455, section 4.2.2
+      - OCPP over SSH, section 3.3 (what OCPP-J asks of a server)
+    en: >-
+      A server MUST NOT choose a subprotocol that the client did not offer. Where it speaks none of
+      those offered, it MUST refuse the handshake or end the connection, and MUST NOT send a message.
+    de: >-
+      Ein Server DARF kein Subprotokoll wählen, das der Client nicht angeboten hat. Spricht er keines
+      der angebotenen, MUSS er den Handshake ablehnen oder die Verbindung beenden, und er DARF keine
+      Nachricht senden.
+
+  - id: EVQI-NET-WS-04
+    level: must
+    roles: [ server ]
+    transport: wss
+    retest: N2
+    within: 10
+    cases: [ wrong-credentials ]
+    source:
+      - RFC 9110, section 15.5.2
+      - OCPP security profile 2
+    en: >-
+      A server MUST refuse the handshake of a client whose credentials are wrong.
+    de: >-
+      Ein Server MUSS den Handshake eines Clients mit falschen Zugangsdaten ablehnen.
+
+  # SSH ---------------------------------------------------------------------------------------
+
+  - id: EVQI-NET-SSH-01
+    level: must
+    roles: [ client ]
+    transport: ssh
+    retest: N3
+    within: 10
+    cases: [ foreign-host-key ]
+    source:
+      - OCPP over SSH, sections 4.2, 4.3 and 11.1
+      - RFC 4251, section 4.1
+    en: >-
+      A client MUST end the connection when the host key of the server is not one it trusts for this
+      connection. It MUST NOT try to sign in or send a message before.
+    de: >-
+      Ein Client MUSS die Verbindung beenden, wenn er dem Host-Key des Servers für diese Verbindung
+      nicht vertraut. Vorher DARF er weder versuchen, sich anzumelden, noch eine Nachricht senden.
+
+  - id: EVQI-NET-SSH-02
+    level: must
+    roles: [ server ]
+    transport: ssh
+    retest: N2
+    within: 10
+    cases: [ wrong-credentials ]
+    source:
+      - OCPP over SSH, section 4.2
+    en: >-
+      A server MUST NOT let a client in whose key it does not hold for the login.
+    de: >-
+      Ein Server DARF keinen Client einlassen, dessen Schlüssel er für diese Anmeldung nicht führt.
+
+  # OCPP over SSH -----------------------------------------------------------------------------
+
+  - id: EVQI-NET-OCPP-SSH-01
+    level: must
+    roles: [ client ]
+    transport: ssh
+    retest: N3
+    within: 10
+    cases: [ unoffered-subprotocol ]
+    source:
+      - OCPP over SSH, section 3.3
+    en: >-
+      A client MUST end the connection when the WELCOME names a subprotocol that the client did not
+      offer, and MUST NOT send a message on it.
+    de: >-
+      Ein Client MUSS die Verbindung beenden, wenn das WELCOME ein Subprotokoll nennt, das der Client
+      nicht angeboten hat, und DARF darüber keine Nachricht senden.
+
+  - id: EVQI-NET-OCPP-SSH-02
+    level: must
+    roles: [ client, server ]
+    transport: ssh
+    retest: N3
+    within: 10
+    cases: [ invalid-utf8 ]
+    source:
+      - OCPP over SSH, sections 3.2 and 3.6
+    en: >-
+      An endpoint that receives a TEXT frame that is not valid UTF-8 MUST end the connection with
+      CLOSE 1007.
+    de: >-
+      Ein Endpunkt, der einen TEXT-Frame mit ungültigem UTF-8 empfängt, MUSS die Verbindung mit
+      CLOSE 1007 beenden.
+
+  - id: EVQI-NET-OCPP-SSH-03
+    level: must
+    roles: [ server ]
+    transport: ssh
+    retest: N3
+    within: 10
+    cases: [ unknown-subprotocol ]
+    source:
+      - OCPP over SSH, section 3.3
+    en: >-
+      A server that speaks none of the subprotocols a client offers MUST answer with REFUSED
+      "unsupported-subprotocol".
+    de: >-
+      Ein Server, der keines der angebotenen Subprotokolle spricht, MUSS mit REFUSED
+      "unsupported-subprotocol" antworten.
+
+  - id: EVQI-NET-OCPP-SSH-04
+    level: must
+    roles: [ client, server ]
+    transport: ssh
+    retest: N3
+    within: 10
+    cases: []
+    source:
+      - OCPP over SSH, section 3.2
+    en: >-
+      An endpoint MUST skip a frame of an unknown kind from 0x80 on and keep working.
+    de: >-
+      Ein Endpunkt MUSS einen Frame unbekannter Art ab 0x80 überspringen und weiterarbeiten.
+
+  - id: EVQI-NET-OCPP-SSH-05
+    level: should
+    roles: [ client, server ]
+    transport: ssh
+    retest: N3
+    within: 10
+    cases: [ no-subprotocol ]
+    source:
+      - OCPP over SSH, section 3.3
+    en: >-
+      A server SHOULD answer a HELLO without subprotocols with REFUSED "unsupported-subprotocol". A
+      client that offered subprotocols SHOULD end the connection with CLOSE 1002 after a WELCOME that
+      names none.
+    de: >-
+      Ein Server SOLLTE ein HELLO ohne Subprotokolle mit REFUSED "unsupported-subprotocol"
+      beantworten. Ein Client, der Subprotokolle angeboten hat, SOLLTE die Verbindung nach einem
+      WELCOME ohne Subprotokoll mit CLOSE 1002 beenden.

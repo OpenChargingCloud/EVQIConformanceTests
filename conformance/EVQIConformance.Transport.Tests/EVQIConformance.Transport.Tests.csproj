@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The first products under test: the charging station and the CSMS of
+       Open Charging Cloud. Only this project knows them. -->
+
+  <PropertyGroup>
+    <RootNamespace>cloud.charging.open.EVQI.Conformance.Transport.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="NUnit" Version="5.0.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EVQIConformance.Bench\EVQIConformance.Bench.csproj" />
+    <ProjectReference Include="..\..\libs\EVChargingTestEnvironment\libs\ChargingStation\ChargingStation\ChargingStation.csproj" />
+    <ProjectReference Include="..\..\libs\EVChargingTestEnvironment\libs\CSMS\CSMS\CSMS.csproj" />
+    <ProjectReference Include="..\..\libs\EVChargingTestEnvironment\libs\WWCP_Node\WWCP_Node_TestKit\WWCP_Node_TestKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\catalogue\**\*.yaml" LinkBase="catalogue" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
