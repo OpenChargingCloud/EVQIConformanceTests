@@ -18,6 +18,7 @@
 
 #region Usings
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -514,6 +515,12 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
         /// </summary>
         public const String Subsystem = "ocpp@open.charging.cloud";
 
+        /// <summary>
+        /// How long the bench reads what came before the product hung up. This takes milliseconds,
+        /// except where the product leaves without closing its channel: then nothing more comes.
+        /// </summary>
+        private static readonly TimeSpan toReadTheRest = TimeSpan.FromSeconds(1);
+
         private readonly ISshHostKey genuine  = SshHostKey.GenerateEd25519();
         private readonly ISshHostKey foreign  = SshHostKey.GenerateEd25519();
 
@@ -565,6 +572,7 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
             var hostKey   = Behaviour.Identity == ServerIdentity.Genuine ? genuine : foreign;
             var channels  = 0;
+            var talks     = new ConcurrentBag<Task>();
 
             // Every channel is a connection of its own: the first one has the number of the SSH
             // connection, and each one after it a new one, with what the bench does by then.
@@ -594,7 +602,11 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
                                          Subsystems     = (session, name, cancellationToken) =>
                                                               ValueTask.FromResult<SshSubsystemHandler?>(
                                                                   name == Subsystem
-                                                                      ? async (context, closed) => await ServeChannel(context)
+                                                                      ? async (context, closed) => {
+                                                                            var talk = ServeChannel(context);
+                                                                            talks.Add(talk);
+                                                                            await talk;
+                                                                        }
                                                                       : null)
                                      });
 
@@ -616,7 +628,15 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
             var down     = Relay(bench,   product, CancellationToken);
 
             if (await Task.WhenAny(up, down) == up)
+            {
+
+                // The relay is ahead of the channels: a CLOSE that came before the end may not have been
+                // read yet, and would be missing, or stand behind the end in the transcript.
+                await Task.WhenAny(Task.WhenAll(talks), Task.Delay(toReadTheRest, CancellationToken));
+
                 recorder.Add(Party.Product, Connection, EventKinds.Ended, ("how", "the product hung up"));
+
+            }
             else
                 recorder.Add(Party.Bench,   Connection, EventKinds.Ended, ("how", "the bench hung up"));
 
