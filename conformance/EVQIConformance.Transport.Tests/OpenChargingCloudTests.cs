@@ -47,10 +47,7 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         /// What these products are known not to meet, each of it in FINDINGS. It is expected to fail, so
         /// that whoever mends it learns here that the finding can go.
         /// </summary>
-        private static readonly HashSet<(String Role, String Id)> known = [
-            ("client", "EVQI-NET-OCPP-SSH-05"),   // F-01
-            ("server", "EVQI-NET-OCPP-SSH-05")    // F-02
-        ];
+        private static readonly HashSet<(String Role, String Id)> known = [];
 
         #region (private static) Check(Verdicts, Log)
 

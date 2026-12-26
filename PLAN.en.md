@@ -500,7 +500,7 @@ The sizes **S / M / L** are relative to each other and are not time estimates.
 | 2.1 | transcript `evqi-transcript/1` for WebSocket and SSH | CBOR, OCPI, time |
 | 2.2 | monitors with time limits; every fail names the events | |
 | 3.2 | foreign CA, wrong name, foreign host key, wrong and missing subprotocol, invalid UTF-8, wrong credentials | strict KEX, broken and oversized frames |
-| 3.6 | station and CSMS tested, two [findings](FINDINGS.en.md) | Local Controller, time |
+| 3.6 | station and CSMS tested, two [findings](FINDINGS.en.md), both mended | Local Controller, time |
 
 For M1, this leaves WP 3.1 in its minimal version, the field tool (3.11) and the certificate (4.1 to 4.3, 4.7).
 

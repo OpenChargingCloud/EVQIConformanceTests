@@ -500,7 +500,7 @@ Größe **S / M / L** ist relativ zueinander gemeint und keine Zeitangabe.
 | 2.1 | Verlauf `evqi-transcript/1` für WebSocket und SSH | CBOR, OCPI, Zeit |
 | 2.2 | Monitore mit Fristen; jeder Fail nennt die Ereignisse | |
 | 3.2 | fremde CA, falscher Name, fremder Host-Key, falsches und fehlendes Subprotokoll, ungültiges UTF-8, falsche Zugangsdaten | Strict KEX, kaputte und zu große Frames |
-| 3.6 | Station und CSMS geprüft, zwei [Befunde](FINDINGS.de.md) | Local Controller, Zeit |
+| 3.6 | Station und CSMS geprüft, zwei [Befunde](FINDINGS.de.md), beide behoben | Local Controller, Zeit |
 
 Für M1 fehlen damit noch AP 3.1 in Minimalfassung, das Feldwerkzeug (3.11) und der Beleg (4.1 bis 4.3, 4.7).
 
