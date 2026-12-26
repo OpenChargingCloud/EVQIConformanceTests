@@ -1,6 +1,6 @@
 # EVQI Conformance Testing and Certification: Work Plan
 
-> **Language / Sprache:** **English (`PLAN.md`)** | [Deutsch (`PLAN.de.md`)](PLAN.de.md)
+> **Language / Sprache:** **English (`PLAN.en.md`)** | [Deutsch (`PLAN.de.md`)](PLAN.de.md)
 
 **Draft 0.12**, 2026-12-26 (names of the subprotocols and decisions in the OCPI paper; see 3.4)
 

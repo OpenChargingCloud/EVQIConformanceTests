@@ -1,6 +1,6 @@
 # EVQI-Konformitätsprüfung und -Zertifizierung: Arbeitsplan
 
-> **Sprache / Language:** [English (`PLAN.md`)](PLAN.md) | **Deutsch (`PLAN.de.md`)**
+> **Sprache / Language:** [English (`PLAN.en.md`)](PLAN.en.md) | **Deutsch (`PLAN.de.md`)**
 
 **Entwurf 0.12**, 2026-12-26 (Namen der Subprotokolle und Entscheidungen im OCPI-Papier; siehe 3.4)
 
