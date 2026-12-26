@@ -96,7 +96,7 @@ Ohne nummerierte, eindeutige Anforderungen gibt es nichts zu zertifizieren. **Ph
 | `EVQI-NET-WS` | RFC 6455: Handshake, Subprotokoll, Frames, Close-Codes, Grenzen | Autobahn in beide Richtungen, viele eigene Tests in Hermod | Anwendung auf fremde Produkte |
 | `EVQI-NET-SSH` | Host-Key-Prüfung, Strict KEX, Algorithmen, Anmeldung | SSHConformanceTests mit neun fremden Implementierungen | Anwendung auf fremde Produkte |
 | `EVQI-NET-OCPP-SSH` | Subsystem `ocpp@open.charging.cloud`: HELLO, Frames, Identität, Rechte | [Papier][ocpp-ssh] mit Testvektoren, End-to-End-Tests | Vektoren stammen aus Hermods eigenem Encoder. Für die Frames gibt es zwei unabhängige Codecs (AsyncSSH in SSHConformanceTests und der des Prüfstands), die Vektoren sind damit aber noch nicht gegengerechnet; keine zweite Implementierung von OCPP darüber bekannt |
-| `EVQI-NET-OCPI-WS` | OCPI-Module als Nachrichten über WebSocket: Subprotokolle `ocpi2.3.0`, `ocpi2.2.1`, `ocpi2.1.1` und `ocpi` als Default-Namespace, andere Versionen und Hersteller-Varianten im Namen der Aktion, Rechte je Partei | [Papier, Entwurf 0.3][ocpi-messages] mit allen Modulen; Code in [WWCP_OCPI][wwcp-ocpi] | Papier noch nicht freigegeben; im Code bisher sieben Nachrichten, keine für 2.1.1; Namespaces und Versionen in Aktionen fehlen noch |
+| `EVQI-NET-OCPI-WS` | OCPI-Module als Nachrichten über WebSocket: Subprotokolle `ocpi2.3.0` und `ocpi` als Default-Namespace, Version und Hersteller-Varianten im Namen der Aktion, Rechte je Partei | [Papier, Entwurf 0.3][ocpi-messages] mit allen Modulen; Code in [WWCP_OCPI][wwcp-ocpi] | Papier noch nicht freigegeben; im Code bisher sieben Nachrichten; Namespaces und Versionen in Aktionen fehlen noch |
 | `EVQI-NET-OCPI-SSH` | dieselben Nachrichten über das Subsystem `ocpi@open.charging.cloud` | Code und Tests in [WWCP_OCPI][wwcp-ocpi], ein End-to-End-Aufbau | wie bei WebSocket |
 | `EVQI-NET-CBOR` | Metrological CBOR statt JSON: im Mischbetrieb mit JSON auf derselben Verbindung (Text- und Binary-Frames), deterministische Kodierung, Größen mit Einheit, kein Rückfall auf JSON, wenn CBOR fest eingestellt ist | [Papier][ocpp-cbor] mit Umsetzung für OCPP 2.1 und 1.6, eigene Tests | bei OCPI stehen die Einheiten im [Entwurf][ocpi-messages], der Code übersetzt JSON aber nur allgemein nach CBOR; keine zweite Implementierung bekannt; der Mischbetrieb fehlt noch im Code, dort hat jede Verbindung eine feste Kodierung |
 
@@ -110,6 +110,8 @@ Ohne nummerierte, eindeutige Anforderungen gibt es nichts zu zertifizieren. **Ph
 Geprüft wird jeder dieser Wege, den ein Produkt anbietet. Der Beleg nennt sie alle.
 
 **OCPI über gewöhnliches HTTPS zählt nicht.** Die Zertifizierung soll gerade den Umstieg auf mindestens WebSocket erreichen. Mein Vorschlag für den Übergang: Ein Produkt darf HTTPS daneben für Partner behalten, die noch nicht so weit sind. Der Beleg sagt dann ausdrücklich, dass er diesen Weg nicht abdeckt.
+
+**Bei OCPI zählt nur Version 2.3.0** (entschieden am 2026-12-26). Ältere Versionen wie 2.2.1 und 2.1.1 werden weder verlangt noch geprüft.
 
 **So wird geprüft**
 
@@ -140,11 +142,7 @@ RFC 9325 und BSI TR-02102 bleiben Vergleichsquellen. Jede Abweichung wird im Pro
 **Was zu klären ist**
 
 - **Kryptoprofil und eigene Papiere:** *OCPP over SSH* 11.2 nennt als Host-Keys nur Ed25519 und ECDSA, 9.2 ebenso für die Schlüssel der Station. Das ist zusammen nur **eine** Verfahrensfamilie. Das Papier braucht an beiden Stellen eine zweite. Bei TLS über TCP hängt ML-KEM vermutlich von der Bibliothek des Betriebssystems ab; das ist je Plattform zu messen. Vergleichsquellen: [RFC 9325](https://datatracker.ietf.org/doc/html/rfc9325) und BSI TR-02102, Teil 2 für TLS und Teil 4 für SSH.
-- **OCPI über WebSocket und SSH freigeben und umsetzen.** Der [Entwurf][ocpi-messages] beschreibt alle Module von OCPI 2.3.0. Rahmen, Subprotokolle, Fehlercodes und Rechte gibt es im Code schon. Als Nachrichten gibt es dort bisher:
-  - in 2.2.1 und 2.3.0: `GetClientInfos`, `PutClientInfo` und `AuthorizeToken`
-  - nur in 2.3.0: `PutLocation`, `PatchEVSE`, `UnlockConnector` und `CommandResult`
-
-  Es fehlen Tarife, Ladevorgänge, Abrechnungsdaten (CDRs), Ladeprofile, die Übertragung der Tokens, die übrigen Kommandos und das Abrufen von Standorten.
+- **OCPI über WebSocket und SSH freigeben und umsetzen.** Der [Entwurf][ocpi-messages] beschreibt alle Module von OCPI 2.3.0. Rahmen, Subprotokolle, Fehlercodes und Rechte gibt es im Code schon. Als Nachrichten gibt es dort bisher `GetClientInfos`, `PutClientInfo`, `AuthorizeToken`, `PutLocation`, `PatchEVSE`, `UnlockConnector` und `CommandResult`. Es fehlen Tarife, Ladevorgänge, Abrechnungsdaten (CDRs), Ladeprofile, die Übertragung der Tokens, die übrigen Kommandos und das Abrufen von Standorten.
 - **OCPI in Metrological CBOR umsetzen:** Welches Feld welche Einheit trägt, legt der Entwurf fest, zum Beispiel kWh für `kwh` im Ladevorgang. OCPI schreibt solche Werte als bloße Zahl, die Einheit steht nur im Feldnamen oder in der Beschreibung.
 - **Bekannte eigene Abweichungen**, zum Beispiel: Ein HELLO oder WELCOME ohne Subprotokoll wird heute angenommen, laut Papier soll die Verbindung enden (12.3).
 - **Es gibt mehr als eine TLS-Implementierung.** Hermod nutzt für TLS über TCP `SslStream`, also SChannel unter Windows und OpenSSL unter Linux, und daneben BouncyCastle (im Code unter `RawPublicKeys`). Jede davon ist einzeln zu prüfen. Der Beleg nennt deshalb TLS-Bibliothek, Version und Betriebssystem.
