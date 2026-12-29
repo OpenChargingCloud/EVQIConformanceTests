@@ -44,18 +44,19 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
     /// <summary>
     /// A connection of the bench once the handshake is over: it writes down what comes, answers every
-    /// request as OCPP asks for - also one it has never heard of - and does wrong what it is told to.
+    /// request as the protocol asks for - also one it has never heard of - and does wrong what it is told to.
     /// </summary>
     public sealed class BenchSession(IWire          Wire,
                                      Recorder       Recorder,
                                      Int32          Connection,
+                                     BenchProtocol  Protocol,
                                      OnInvalidUTF8  InvalidUTF8  = OnInvalidUTF8.CloseWith1007)
     {
 
         #region Data
 
         private static readonly UTF8Encoding           strictUTF8  = new (false, true);
-        private static readonly JsonSerializerOptions  json        = new () { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        private static readonly JsonSerializerOptions  written     = new () { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
         private readonly SemaphoreSlim                 writing     = new (1, 1);
         private readonly TaskCompletionSource          over        = new (TaskCreationOptions.RunContinuationsAsynchronously);
@@ -184,14 +185,16 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
             }
 
-            JsonArray? message = null;
+            JsonNode? json = null;
 
             try
             {
-                message = JsonNode.Parse(text) as JsonArray;
+                json = JsonNode.Parse(text);
             }
             catch (JsonException)
             { }
+
+            var message = json as JsonArray;
 
             var type    = message?.Count > 1 && message[0] is JsonValue first  && first. TryGetValue<Int32> (out var number) ? number : (Int32?) null;
             var id      = message?.Count > 1 && message[1] is JsonValue second && second.TryGetValue<String>(out var said)   ? said   : null;
@@ -206,60 +209,14 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
                          ("action",    action),
                          ("text",      text));
 
-            if (type == 2 && id is not null)
-                await SendText(AnswerTo(id, action).ToJsonString(json), ("answers", id), CancellationToken);
+            if (Protocol.AnswerTo(json) is JsonArray answer)
+                await SendText(answer, CancellationToken, ("answers", id));
 
             return true;
 
         }
 
         #endregion
-
-        #region (private static) AnswerTo(Id, Action)
-
-        /// <summary>
-        /// The answer to a request. One the bench does not know gets a NotImplemented, and a vendor's
-        /// DataTransfer an UnknownVendorId: neither says anything about the product.
-        /// </summary>
-        private static JsonArray AnswerTo(String Id, String? Action)
-        {
-
-            JsonObject? payload = Action switch {
-
-                "BootNotification"  => new () {
-                                           ["status"]       = "Accepted",
-                                           ["currentTime"]  = Now,
-                                           ["interval"]     = 300
-                                       },
-
-                "Heartbeat"         => new () { ["currentTime"]  = Now },
-                "DataTransfer"      => new () { ["status"]       = "UnknownVendorId" },
-
-                "StatusNotification"          or
-                "NotifyEvent"                 or
-                "NotifyReport"                or
-                "NotifyMonitoringReport"      or
-                "SecurityEventNotification"   or
-                "FirmwareStatusNotification"  or
-                "LogStatusNotification"       or
-                "MeterValues"                 or
-                "TransactionEvent"            => [],
-
-                _                   => null
-
-            };
-
-            return payload is not null
-                       ? new JsonArray(3, Id, payload)
-                       : new JsonArray(4, Id, "NotImplemented", "The test bench does not know this request.", new JsonObject());
-
-        }
-
-        private static String Now
-            => DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
-
-        #endregion
-
 
         #region (private) Send(Kind, Payload) / SendText(Text, Data)
 
@@ -280,15 +237,20 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
         }
 
         // Written down before it is sent: the answer must never stand before the question.
-        private async Task SendText(String Text, (String, String?) Data, CancellationToken CancellationToken)
+        private async Task SendText(JsonNode Message, CancellationToken CancellationToken, params (String, String?)[] Data)
         {
-            Recorder.Add(Party.Bench, Connection, EventKinds.Message, ("encoding", "text"), ("valid", "true"), Data, ("text", Text));
-            await Send(WireKind.Text, Encoding.UTF8.GetBytes(Text), CancellationToken);
+
+            var text = Message.ToJsonString(written);
+
+            Recorder.Add(Party.Bench, Connection, EventKinds.Message, [ ("encoding", "text"), ("valid", "true"), .. Data, ("text", text) ]);
+
+            await Send(WireKind.Text, Encoding.UTF8.GetBytes(text), CancellationToken);
+
         }
 
         #endregion
 
-        #region Ask(Id, Action, Payload, Timeout)
+        #region Ask(Id, Action, Payload, Timeout) / Request(...) / Say(Message, Probe, Answers)
 
         /// <summary>
         /// Send a request, and wait for its answer: a result or an error.
@@ -298,23 +260,64 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
                                        JsonObject         Payload,
                                        TimeSpan           Timeout,
                                        CancellationToken  CancellationToken = default)
+
+            => await Request(Id, Action, Payload, null, Timeout, CancellationToken) is not null;
+
+
+        /// <summary>
+        /// Send a request, right or wrong, and return its answer; null where there was none.
+        /// </summary>
+        /// <param name="Payload">The payload; null for a request that has none at all, which is wrong.</param>
+        /// <param name="Probe">What is special about it, where it is one the product is tested with.</param>
+        public async Task<TranscriptEvent?> Request(String             Id,
+                                                    String             Action,
+                                                    JsonNode?          Payload,
+                                                    String?            Probe,
+                                                    TimeSpan           Timeout,
+                                                    CancellationToken  CancellationToken = default)
         {
+
+            var request = new JsonArray(2, Id, Action);
+
+            if (Payload is not null)
+                request.Add(Payload);
 
             try
             {
-                await SendText(new JsonArray(2, Id, Action, Payload).ToJsonString(json), ("id", Id), CancellationToken);
+                await SendText(request, CancellationToken, ("id", Id), ("action", Action), ("probe", Probe));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                return false;
+                return null;
             }
 
             return await Recorder.WaitFor(happened => happened.Connection == Connection &&
                                                       (happened.Kind == EventKinds.Ended ||
                                                        (happened.Is(EventKinds.Message, Party.Product) && happened["answers"] == Id)),
                                           Timeout,
-                                          CancellationToken) is { Kind: EventKinds.Message };
+                                          CancellationToken) is { Kind: EventKinds.Message } answer
+                       ? answer
+                       : null;
 
+        }
+
+
+        /// <summary>
+        /// Send something no answer is expected to.
+        /// </summary>
+        /// <param name="Probe">What is special about it.</param>
+        /// <param name="Answers">The id it answers, where it is an answer.</param>
+        public async Task Say(JsonNode           Message,
+                              String             Probe,
+                              String?            Answers,
+                              CancellationToken  CancellationToken = default)
+        {
+            try
+            {
+                await SendText(Message, CancellationToken, ("answers", Answers), ("probe", Probe));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            { }
         }
 
         #endregion
@@ -329,7 +332,7 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
         {
 
             Byte[] bytes = [
-                .. "[2,\"evqi-invalid-1\",\"DataTransfer\",{\"vendorId\":\"org.evqi.conformance\",\"data\":\""u8,
+                .. Encoding.ASCII.GetBytes($"[2,\"evqi-invalid-1\",\"{Protocol.HarmlessAction}\",{{\"vendorId\":\"org.evqi.conformance\",\"data\":\""),
                 0xC3, 0x28,
                 .. "\"}]"u8
             ];

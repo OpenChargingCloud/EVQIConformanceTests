@@ -45,7 +45,8 @@ namespace cloud.charging.open.EVQI.Conformance.Tests
                 {
                     Assert.That(requirement.Id,         Does.Match(@"^EVQI-NET(-[A-Z]+)+-\d\d$"),          requirement.Id);
                     Assert.That(requirement.Level,      Is.AnyOf("must", "should"),                        requirement.Id);
-                    Assert.That(requirement.Transport,  Is.AnyOf("wss", "ssh"),                            requirement.Id);
+                    Assert.That(requirement.Transport,  Is.AnyOf("wss", "ssh", "any"),                     requirement.Id);
+                    Assert.That(requirement.Protocol,   Is.AnyOf("ocpp", "ocpi", "any"),                   requirement.Id);
                     Assert.That(requirement.Retest,     Is.AnyOf("N1", "N2", "N3", "N4"),                  requirement.Id);
                     Assert.That(requirement.Roles,      Is.Not.Empty.And.SubsetOf(new[] { "client", "server" }), requirement.Id);
                     Assert.That(requirement.Within,     Is.Positive,                                       requirement.Id);

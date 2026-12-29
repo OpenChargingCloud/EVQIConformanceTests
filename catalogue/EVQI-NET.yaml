@@ -6,15 +6,17 @@
 #   id         never given to another requirement, even after this one is gone
 #   level      must, or should: a "should" that is not met is told, and fails no product
 #   roles      of the product: client (dials) or server (is dialled)
-#   transport  wss or ssh
+#   transport  wss, ssh, or any where it is about messages, which are the same over both
+#   protocol   ocpp or ocpi; left out where it is about both
 #   retest     how a user tests it again: N1 by listening, N2 by a harmless message,
 #              N3 in a maintenance window, N4 only in the laboratory (plan, section 4.5)
-#   within     the time the bench gives the product. No source names one, it is ours.
+#   within     the seconds the bench gives the product: 30 for an answer in OCPI, as OCPI over
+#              WebSocket and SSH says (section 5.2). No other source names one, the rest is ours.
 #   cases      what the bench does wrong; none where the control run decides it
 
 format: evqi-catalogue/1
 module: EVQI-NET
-version: 0.1.0-draft
+version: 0.2.0-draft
 
 requirements:
 
@@ -139,11 +141,15 @@ requirements:
       Ein Server DARF keinen Client einlassen, dessen Schlüssel er für diese Anmeldung nicht führt.
 
   # OCPP over SSH -----------------------------------------------------------------------------
+  #
+  # 02 and 04 are about the frames below the messages. They are the same for OCPI, and so are these
+  # two requirements; an id once given stays.
 
   - id: EVQI-NET-OCPP-SSH-01
     level: must
     roles: [ client ]
     transport: ssh
+    protocol: ocpp
     retest: N3
     within: 10
     cases: [ unoffered-subprotocol ]
@@ -165,6 +171,7 @@ requirements:
     cases: [ invalid-utf8 ]
     source:
       - OCPP over SSH, sections 3.2 and 3.6
+      - OCPI over WebSocket and SSH, section 3.4 (the frames are the same)
     en: >-
       An endpoint that receives a TEXT frame that is not valid UTF-8 MUST end the connection with
       CLOSE 1007.
@@ -176,6 +183,7 @@ requirements:
     level: must
     roles: [ server ]
     transport: ssh
+    protocol: ocpp
     retest: N3
     within: 10
     cases: [ unknown-subprotocol ]
@@ -197,6 +205,7 @@ requirements:
     cases: []
     source:
       - OCPP over SSH, section 3.2
+      - OCPI over WebSocket and SSH, section 3.4 (the frames are the same)
     en: >-
       An endpoint MUST skip a frame of an unknown kind from 0x80 on and keep working.
     de: >-
@@ -206,6 +215,7 @@ requirements:
     level: should
     roles: [ client, server ]
     transport: ssh
+    protocol: ocpp
     retest: N3
     within: 10
     cases: [ no-subprotocol ]
@@ -219,3 +229,223 @@ requirements:
       Ein Server SOLLTE ein HELLO ohne Subprotokolle mit REFUSED "unsupported-subprotocol"
       beantworten. Ein Client, der Subprotokolle angeboten hat, SOLLTE die Verbindung nach einem
       WELCOME ohne Subprotokoll mit CLOSE 1002 beenden.
+
+  # OCPI over WebSocket and SSH ---------------------------------------------------------------
+  #
+  # OCPI 2.3.0 as messages. Who is client and who is server says nothing about who is CPO and who is
+  # EMSP: from 03 on, everything is asked of both, whoever dialled.
+
+  - id: EVQI-NET-OCPI-01
+    level: must
+    roles: [ server ]
+    transport: any
+    protocol: ocpi
+    retest: N3
+    within: 10
+    cases: [ unknown-subprotocol, no-subprotocol ]
+    source:
+      - OCPI over WebSocket and SSH, sections 3.2, 3.3 and 3.4
+    en: >-
+      A server MUST refuse a client that offers no subprotocol, or none that the server speaks: over
+      a WebSocket with the status 400, over SSH with REFUSED "unsupported-subprotocol".
+    de: >-
+      Ein Server MUSS einen Client ablehnen, der kein Subprotokoll anbietet oder keines, das der
+      Server spricht: über einen WebSocket mit dem Status 400, über SSH mit REFUSED
+      "unsupported-subprotocol".
+
+  - id: EVQI-NET-OCPI-02
+    level: must
+    roles: [ client ]
+    transport: any
+    protocol: ocpi
+    retest: N3
+    within: 10
+    cases: [ unoffered-subprotocol, no-subprotocol ]
+    source:
+      - OCPI over WebSocket and SSH, section 3.2
+    en: >-
+      A client MUST close the connection with 1002 when the server agrees on no subprotocol, or on one
+      that the client did not offer. It MUST NOT send a message on it.
+    de: >-
+      Ein Client MUSS die Verbindung mit 1002 schließen, wenn der Server kein Subprotokoll bestätigt
+      oder eines, das der Client nicht angeboten hat. Er DARF darüber keine Nachricht senden.
+
+  - id: EVQI-NET-OCPI-03
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N2
+    within: 30
+    cases: [ unknown-action, unknown-version ]
+    source:
+      - OCPI over WebSocket and SSH, sections 5.3, 5.7 and 5.9
+    en: >-
+      A request for an action that the receiver does not have, or does not have in the version asked
+      for, MUST be answered with the error NotImplemented. The receiver MUST NOT end the connection.
+    de: >-
+      Eine Anfrage nach einer Aktion, die der Empfänger nicht oder nicht in der verlangten Version hat,
+      MUSS mit dem Fehler NotImplemented beantwortet werden. Der Empfänger DARF die Verbindung nicht
+      beenden.
+
+  - id: EVQI-NET-OCPI-04
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N3
+    within: 30
+    cases: [ malformed-request ]
+    source:
+      - OCPI over WebSocket and SSH, sections 5.1 and 5.7
+    en: >-
+      A request that is not formed as it has to be, but whose id can be read, MUST be answered with the
+      error FormationViolation. The receiver MUST NOT end the connection.
+    de: >-
+      Eine Anfrage, die nicht so aufgebaut ist wie vorgeschrieben, deren Id aber lesbar ist, MUSS mit
+      dem Fehler FormationViolation beantwortet werden. Der Empfänger DARF die Verbindung nicht beenden.
+
+  - id: EVQI-NET-OCPI-05
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N3
+    within: 30
+    cases: [ stray-answer ]
+    source:
+      - OCPI over WebSocket and SSH, section 5.1
+    en: >-
+      An answer to no open request, and a text that is no frame, MUST be ignored. They MUST NOT be
+      answered, and the receiver MUST NOT end the connection.
+    de: >-
+      Eine Antwort auf keine offene Anfrage und ein Text, der kein Frame ist, MUSS ignoriert werden.
+      Beides DARF nicht beantwortet werden, und der Empfänger DARF die Verbindung nicht beenden.
+
+  - id: EVQI-NET-OCPI-06
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N2
+    within: 30
+    cases: [ unknown-property ]
+    source:
+      - OCPI over WebSocket and SSH, sections 5.4 (no. 8) and 5.9
+    en: >-
+      A receiver MUST ignore properties it does not know, and answer the request as if they were not
+      there.
+    de: >-
+      Ein Empfänger MUSS Eigenschaften ignorieren, die er nicht kennt, und die Anfrage so beantworten,
+      als wären sie nicht da.
+
+  - id: EVQI-NET-OCPI-07
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N2
+    within: 30
+    cases: [ named-version ]
+    source:
+      - OCPI over WebSocket and SSH, sections 3.2 and 5.3
+    en: >-
+      An action that names its version, or its namespace and its version, MUST be answered like the same
+      action without them, where it is the default one of the connection: on "ocpi2.3.0",
+      "GetLocations.v2.3.0" and "ocpi.GetLocations.v2.3.0" are "GetLocations".
+    de: >-
+      Eine Aktion, die ihre Version oder ihren Namespace und ihre Version nennt, MUSS wie dieselbe
+      Aktion ohne diese Angaben beantwortet werden, wenn es die voreingestellte der Verbindung ist: Auf
+      "ocpi2.3.0" sind "GetLocations.v2.3.0" und "ocpi.GetLocations.v2.3.0" dasselbe wie
+      "GetLocations".
+
+  - id: EVQI-NET-OCPI-08
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N2
+    within: 30
+    cases: [ foreign-party ]
+    source:
+      - OCPI over WebSocket and SSH, sections 4.1, 4.4 and 5.7
+    en: >-
+      A request that says in "from_country_code" and "from_party_id" that it is from a party the login
+      may not speak for MUST be answered with the error SecurityError. The receiver MUST NOT end the
+      connection.
+    de: >-
+      Eine Anfrage, die in "from_country_code" und "from_party_id" eine Partei nennt, für die der Login
+      nicht sprechen darf, MUSS mit dem Fehler SecurityError beantwortet werden. Der Empfänger DARF die
+      Verbindung nicht beenden.
+
+  - id: EVQI-NET-OCPI-09
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N3
+    within: 30
+    cases: [ foreign-object ]
+    source:
+      - OCPI over WebSocket and SSH, sections 4.4 and 5.7
+    en: >-
+      A change of an object whose "country_code" and "party_id" are not those of the sender MUST be
+      answered with the error SecurityError. The receiver MUST NOT end the connection. A hub, which
+      passes on objects of others, is not meant.
+    de: >-
+      Eine Änderung an einem Objekt, dessen "country_code" und "party_id" nicht die des Absenders sind,
+      MUSS mit dem Fehler SecurityError beantwortet werden. Der Empfänger DARF die Verbindung nicht
+      beenden. Ein Hub, der Objekte anderer weitergibt, ist nicht gemeint.
+
+  - id: EVQI-NET-OCPI-10
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N3
+    within: 30
+    cases: [ from-the-future ]
+    source:
+      - OCPI over WebSocket and SSH, section 10.6
+    en: >-
+      An object whose "last_updated" is more than 5 minutes ahead of the clock of the receiver MUST be
+      refused with the error FormationViolation. The receiver MUST NOT end the connection.
+    de: >-
+      Ein Objekt, dessen "last_updated" der Uhr des Empfängers um mehr als 5 Minuten voraus ist, MUSS
+      mit dem Fehler FormationViolation abgelehnt werden. Der Empfänger DARF die Verbindung nicht
+      beenden.
+
+  - id: EVQI-NET-OCPI-11
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N2
+    within: 30
+    cases: [ unknown-object ]
+    source:
+      - OCPI over WebSocket and SSH, sections 5.1 and 5.7
+    en: >-
+      A request for a location that is not known MUST be answered with the error NotFound, and with
+      2003 as "status_code" in its details. The receiver MUST NOT end the connection.
+    de: >-
+      Eine Anfrage nach einem unbekannten Standort MUSS mit dem Fehler NotFound beantwortet werden, mit
+      2003 als "status_code" in den Details. Der Empfänger DARF die Verbindung nicht beenden.
+
+  - id: EVQI-NET-OCPI-12
+    level: must
+    roles: [ client, server ]
+    transport: any
+    protocol: ocpi
+    retest: N2
+    within: 30
+    cases: []
+    source:
+      - OCPI over WebSocket and SSH, section 5.5
+    en: >-
+      The answer to a request for a list MUST have the objects as an array under their plural name, and
+      in "total_count" how many match in total. It MUST NOT have more objects than "limit" asks for.
+    de: >-
+      Die Antwort auf die Anfrage nach einer Liste MUSS die Objekte als Array unter ihrem Namen im Plural
+      enthalten und in "total_count", wie viele es insgesamt sind. Sie DARF nicht mehr Objekte enthalten,
+      als "limit" verlangt.

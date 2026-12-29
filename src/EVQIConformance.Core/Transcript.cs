@@ -76,7 +76,11 @@ namespace cloud.charging.open.EVQI.Conformance
         /// <summary>The server declined: an HTTP status, a REFUSED, or a login that failed.</summary>
         public const String HandshakeRefused      = "handshake.refused";
 
-        /// <summary>A message. "encoding" is "text" or "binary", "valid" says whether a text is UTF-8.</summary>
+        /// <summary>
+        /// A message. "encoding" is "text" or "binary", "valid" says whether a text is UTF-8. "probe" is
+        /// there where the bench sends it to see what the product does with it, and names what is
+        /// special about it.
+        /// </summary>
         public const String Message               = "message";
 
         /// <summary>A frame of a kind kept for extensions, over SSH.</summary>
@@ -138,11 +142,13 @@ namespace cloud.charging.open.EVQI.Conformance
     /// <param name="Transport">"wss" or "ssh".</param>
     /// <param name="Case">What the bench did wrong in the probe.</param>
     /// <param name="StartedAt">When the run began, by the wall clock of the bench.</param>
+    /// <param name="Protocol">What is spoken: "ocpp" or "ocpi".</param>
     public sealed record RunInfo(String          Product,
                                  String          Role,
                                  String          Transport,
                                  String          Case,
-                                 DateTimeOffset  StartedAt);
+                                 DateTimeOffset  StartedAt,
+                                 String          Protocol   = "ocpp");
 
 
     /// <summary>
@@ -187,6 +193,7 @@ namespace cloud.charging.open.EVQI.Conformance
                             ["product"]    = Run.Product,
                             ["role"]       = Run.Role,
                             ["transport"]  = Run.Transport,
+                            ["protocol"]   = Run.Protocol,
                             ["case"]       = Run.Case,
                             ["startedAt"]  = Run.StartedAt.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture),
                             ["end"]        = JsonNode.Parse(Micros(End))
@@ -255,7 +262,11 @@ namespace cloud.charging.open.EVQI.Conformance
                            header["role"]!.     GetValue<String>(),
                            header["transport"]!.GetValue<String>(),
                            header["case"]!.     GetValue<String>(),
-                           DateTimeOffset.Parse(header["startedAt"]!.GetValue<String>(), CultureInfo.InvariantCulture)
+                           DateTimeOffset.Parse(header["startedAt"]!.GetValue<String>(), CultureInfo.InvariantCulture),
+
+                           // The first transcripts do not say it: there was only OCPP.
+                           header["protocol"]?. GetValue<String>() ?? "ocpp"
+
                        ),
                        events,
                        Micros(header["end"])

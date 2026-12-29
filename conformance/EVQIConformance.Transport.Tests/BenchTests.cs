@@ -18,6 +18,8 @@
 
 #region Usings
 
+using System.Text.Json.Nodes;
+
 using NUnit.Framework;
 
 using cloud.charging.open.EVQI.Conformance.Bench;
@@ -44,7 +46,7 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         {
 
             var directory = Path.Combine(TestContext.CurrentContext.WorkDirectory, "transcripts");
-            var file      = Path.Combine(directory, $"{Name}-{Transcript.Run.Role}-{Transcript.Run.Transport}-{Transcript.Run.Case}.jsonl");
+            var file      = Path.Combine(directory, $"{Name}-{Transcript.Run.Protocol}-{Transcript.Run.Role}-{Transcript.Run.Transport}-{Transcript.Run.Case}.jsonl");
 
             Directory.CreateDirectory(directory);
             File.WriteAllText(file, Transcript.ToText());
@@ -64,12 +66,13 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         }
 
         /// <summary>
-        /// Every role, transport and case there is.
+        /// Every protocol, transport and case there is for a role.
         /// </summary>
-        public static IEnumerable<TestCaseData> CasesOf(String Role)
-            => from transport in new[] { "wss", "ssh" }
-               from @case     in TransportRuns.CasesOf(Role, transport)
-               select new TestCaseData(transport, @case);
+        public static IEnumerable<TestCaseData> CasesOf(String Role, params String[] Protocols)
+            => from protocol  in Protocols
+               from transport in new[] { "wss", "ssh" }
+               from @case     in TransportRuns.CasesOf(Role, transport, protocol)
+               select new TestCaseData(protocol, transport, @case);
 
     }
 
@@ -90,43 +93,111 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         private const String Password  = "the-password-of-the-bench";
 
         /// <summary>
-        /// The requirement each case is about.
+        /// The two parties of OCPI. As with the products, the one that dials is the EMSP.
         /// </summary>
-        private static String About(String Role, String Transport, String Case)
-            => Judging.Catalogue.Requirements.Single(requirement => requirement.Transport == Transport &&
-                                                                    requirement.Roles.Contains(Role) &&
-                                                                    requirement.Cases.Contains(Case)).Id;
+        private static readonly OCPIParty cpo   = new ("DE", "GEF", true);
+        private static readonly OCPIParty emsp  = new ("DE", "GDF", false);
+
+        /// <summary>
+        /// The requirements a case is about: one of the transport, one of the protocol, or both.
+        /// </summary>
+        private static String[] About(String Role, String Protocol, String Transport, String Case)
+            => [.. Judging.Catalogue.Requirements.Where (requirement => requirement.IsAbout(Role, Transport, Protocol) &&
+                                                                        requirement.Cases.Contains(Case)).
+                                                  Select(requirement => requirement.Id)];
 
         private static IEnumerable<TestCaseData> Clients
-            => Judging.CasesOf("client");
+            => Judging.CasesOf("client", "ocpp", "ocpi");
 
         private static IEnumerable<TestCaseData> Servers
-            => Judging.CasesOf("server");
+            => Judging.CasesOf("server", "ocpp", "ocpi");
 
         #endregion
 
-        #region (private) RunOfAClient(Transport, Case, Right)
+        #region (private class) WrongOCPI
 
-        private static async Task<IReadOnlyDictionary<String, Judgement>> RunOfAClient(String Transport, String Case, Boolean Right, OnInvalidUTF8 InvalidUTF8)
+        /// <summary>
+        /// A party of OCPI that turns its answer to every probe around, and is right otherwise: it
+        /// refuses what it has to answer, does what it has to refuse, and answers what is no question.
+        /// </summary>
+        private sealed class WrongOCPI(OCPIParty Me, OCPIParty Bench) : OCPI(Me, Bench)
         {
 
-            var recorder = new Recorder(Right ? "a client that is right" : "a client that is wrong", "client", Transport, Case);
+            public override JsonArray? AnswerTo(JsonNode? Message)
+            {
+
+                var answer = base.AnswerTo(Message);
+                var id     = (Message as JsonArray)?.ElementAtOrDefault(1) is JsonValue value && value.TryGetValue<String>(out var text) ? text : null;
+
+                if (answer is null)
+                    return new JsonArray(4, id, "FormationViolation", "This is no request!", new JsonObject());
+
+                if (id?.StartsWith(ProbeId, StringComparison.Ordinal) != true)
+                    return answer;
+
+                return answer[0]!.GetValue<Int32>() == 3
+                           ? new JsonArray(4, id, "NotImplemented", "", new JsonObject())
+                           : new JsonArray(3, id, new JsonObject());
+
+            }
+
+        }
+
+        /// <summary>
+        /// A party of OCPI that says how many objects it sends, and not how many there are.
+        /// </summary>
+        private sealed class OCPIWithoutATotal(OCPIParty Me, OCPIParty Bench) : OCPI(Me, Bench)
+        {
+
+            public override JsonArray? AnswerTo(JsonNode? Message)
+            {
+
+                var answer = base.AnswerTo(Message);
+
+                if (answer?.Count == 3)
+                    (answer[2] as JsonObject)?.Remove("total_count");
+
+                return answer;
+
+            }
+
+        }
+
+        #endregion
+
+        #region (private) RunOfAClient(Protocol, Transport, Case, Right, InvalidUTF8, Speaks)
+
+        private static async Task<IReadOnlyDictionary<String, Judgement>> RunOfAClient(String          Protocol,
+                                                                                       String          Transport,
+                                                                                       String          Case,
+                                                                                       Boolean         Right,
+                                                                                       OnInvalidUTF8   InvalidUTF8,
+                                                                                       BenchProtocol?  Speaks   = null)
+        {
+
+            var recorder = new Recorder(Right ? "a client that is right" : "a client that is wrong", "client", Transport, Case, Protocol);
+
+            BenchProtocol asked   = Protocol == "ocpi" ? new OCPI(cpo, emsp).Has("LOC1") : new OCPP();
+            var           speaks  = Speaks ?? (Protocol == "ocpp" ? new OCPP()
+                                                                  : (Right ? new OCPI(emsp, cpo) : new WrongOCPI(emsp, cpo)).Has("TOKEN1"));
 
             using       var pki      = new BenchPKI();
             using       var stopping = new CancellationTokenSource();
 
             await using ABenchServer bench = Transport == "wss"
-                                                 ? new WebSocketBenchServer(recorder, pki)
-                                                 : new SSHBenchServer(recorder);
+                                                 ? new WebSocketBenchServer(recorder, pki) { Protocol = asked }
+                                                 : new SSHBenchServer(recorder)            { Protocol = asked };
 
             // What the product writes down is its own business.
             var own     = new Recorder("", "", "", "");
 
             ABenchClient product = bench is WebSocketBenchServer wss
                                        ? new WebSocketBenchClient(own, wss.URL, pki.CA, User, Password)
-                                             { BelievesEverybody = !Right, TakesAnySubprotocol = !Right, InvalidUTF8 = InvalidUTF8 }
+                                             { Protocol = speaks, BelievesEverybody = !Right, TakesAnySubprotocol = !Right, InvalidUTF8 = InvalidUTF8 }
                                        : new SSHBenchClient(own, bench.Port, ((SSHBenchServer) bench).Fingerprint, User, org.GraphDefined.Vanaheimr.Hermod.SSH.SshHostKey.GenerateEd25519())
-                                             { BelievesEverybody = !Right, TakesAnySubprotocol = !Right, InvalidUTF8 = InvalidUTF8 };
+                                             { Protocol = speaks, BelievesEverybody = !Right, TakesAnySubprotocol = !Right, InvalidUTF8 = InvalidUTF8 };
+
+            String[] offers = Protocol == "ocpi" ? [ "ocpi2.3.0" ] : [ "ocpp2.1", "ocpp2.0.1" ];
 
             var coming = Task.CompletedTask;
 
@@ -136,7 +207,7 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
                                               while (!stopping.IsCancellationRequested)
                                               {
 
-                                                  if (await product.Connect(new ClientBehaviour("control", true, [ "ocpp2.1", "ocpp2.0.1" ], true)) is BenchSession session)
+                                                  if (await product.Connect(new ClientBehaviour("control", true, offers, true)) is BenchSession session)
                                                       await Task.WhenAny(session.Over, Task.Delay(Timeout.Infinite, stopping.Token));
 
                                                   await Task.WhenAny(Task.Delay(200, stopping.Token));
@@ -158,12 +229,21 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
 
         #endregion
 
-        #region (private) RunOfAServer(Transport, Case, Right)
+        #region (private) RunOfAServer(Protocol, Transport, Case, Right, InvalidUTF8, Speaks)
 
-        private static async Task<IReadOnlyDictionary<String, Judgement>> RunOfAServer(String Transport, String Case, Boolean Right, OnInvalidUTF8 InvalidUTF8)
+        private static async Task<IReadOnlyDictionary<String, Judgement>> RunOfAServer(String          Protocol,
+                                                                                       String          Transport,
+                                                                                       String          Case,
+                                                                                       Boolean         Right,
+                                                                                       OnInvalidUTF8   InvalidUTF8,
+                                                                                       BenchProtocol?  Speaks   = null)
         {
 
-            var recorder = new Recorder(Right ? "a server that is right" : "a server that is wrong", "server", Transport, Case);
+            var recorder = new Recorder(Right ? "a server that is right" : "a server that is wrong", "server", Transport, Case, Protocol);
+
+            BenchProtocol asks    = Protocol == "ocpi" ? new OCPI(emsp, cpo).Has("TOKEN1") : new OCPP();
+            var           speaks  = Speaks ?? (Protocol == "ocpp" ? new OCPP()
+                                                                  : (Right ? new OCPI(cpo, emsp) : new WrongOCPI(cpo, emsp)).Has("LOC1"));
 
             using       var pki  = new BenchPKI();
 
@@ -171,8 +251,8 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
             var own  = new Recorder("", "", "", "");
 
             await using ABenchServer product = Transport == "wss"
-                                                   ? new WebSocketBenchServer(own, pki)
-                                                   : new SSHBenchServer(own);
+                                                   ? new WebSocketBenchServer(own, pki) { Protocol = speaks }
+                                                   : new SSHBenchServer(own)            { Protocol = speaks };
 
             product.InvalidUTF8  = InvalidUTF8;
 
@@ -180,8 +260,8 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
                 product.LetsIn   = (user, secret) => user == User && secret == (Transport == "wss" ? Password : org.GraphDefined.Vanaheimr.Hermod.SSH.SshFingerprint.Sha256(key.PublicKeyBlob));
 
             ABenchClient bench   = product is WebSocketBenchServer wss
-                                       ? new WebSocketBenchClient(recorder, wss.URL, pki.CA, User, Password)
-                                       : new SSHBenchClient(recorder, product.Port, ((SSHBenchServer) product).Fingerprint, User, key);
+                                       ? new WebSocketBenchClient(recorder, wss.URL, pki.CA, User, Password)                                            { Protocol = asks }
+                                       : new SSHBenchClient(recorder, product.Port, ((SSHBenchServer) product).Fingerprint, User, key)                { Protocol = asks };
 
             // A wrong one is right on the first connection, the control, or there would be nothing to judge.
             if (!Right)
@@ -203,19 +283,20 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         #region AProductThatIsRight_Passes(...)
 
         [TestCaseSource(nameof(Clients))]
-        public async Task AClientThatIsRight_Passes(String Transport, String Case)
-        {
-            var verdicts = await RunOfAClient(Transport, Case, true, OnInvalidUTF8.CloseWith1007);
-            Assert.That(verdicts.Keys,                                         Does.Contain(About("client", Transport, Case)));
-            Assert.That(verdicts.Values.Select(judgement => judgement.Verdict), Is.All.EqualTo(Verdict.Pass));
-        }
+        public async Task AClientThatIsRight_Passes(String Protocol, String Transport, String Case)
+            => AssertThatAllPass(await RunOfAClient(Protocol, Transport, Case, true, OnInvalidUTF8.CloseWith1007),
+                                 About("client", Protocol, Transport, Case));
 
         [TestCaseSource(nameof(Servers))]
-        public async Task AServerThatIsRight_Passes(String Transport, String Case)
+        public async Task AServerThatIsRight_Passes(String Protocol, String Transport, String Case)
+            => AssertThatAllPass(await RunOfAServer(Protocol, Transport, Case, true, OnInvalidUTF8.CloseWith1007),
+                                 About("server", Protocol, Transport, Case));
+
+        private static void AssertThatAllPass(IReadOnlyDictionary<String, Judgement> Verdicts, String[] About)
         {
-            var verdicts = await RunOfAServer(Transport, Case, true, OnInvalidUTF8.CloseWith1007);
-            Assert.That(verdicts.Keys,                                         Does.Contain(About("server", Transport, Case)));
-            Assert.That(verdicts.Values.Select(judgement => judgement.Verdict), Is.All.EqualTo(Verdict.Pass));
+            Assert.That(About,         Is.Not.Empty);
+            Assert.That(Verdicts.Keys, Is.SupersetOf(About));
+            Assert.That(Verdicts.Values.Select(judgement => judgement.Verdict), Is.All.EqualTo(Verdict.Pass));
         }
 
         #endregion
@@ -223,17 +304,19 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         #region AProductThatIsWrong_IsFound(...)
 
         [TestCaseSource(nameof(Clients))]
-        public async Task AClientThatIsWrong_IsFound(String Transport, String Case)
-        {
-            var verdicts = await RunOfAClient(Transport, Case, false, OnInvalidUTF8.Ignore);
-            Assert.That(verdicts[About("client", Transport, Case)].Verdict, Is.EqualTo(Verdict.Fail));
-        }
+        public async Task AClientThatIsWrong_IsFound(String Protocol, String Transport, String Case)
+            => AssertThatTheseFail(await RunOfAClient(Protocol, Transport, Case, false, OnInvalidUTF8.Ignore),
+                                   About("client", Protocol, Transport, Case));
 
         [TestCaseSource(nameof(Servers))]
-        public async Task AServerThatIsWrong_IsFound(String Transport, String Case)
+        public async Task AServerThatIsWrong_IsFound(String Protocol, String Transport, String Case)
+            => AssertThatTheseFail(await RunOfAServer(Protocol, Transport, Case, false, OnInvalidUTF8.Ignore),
+                                   About("server", Protocol, Transport, Case));
+
+        private static void AssertThatTheseFail(IReadOnlyDictionary<String, Judgement> Verdicts, String[] About)
         {
-            var verdicts = await RunOfAServer(Transport, Case, false, OnInvalidUTF8.Ignore);
-            Assert.That(verdicts[About("server", Transport, Case)].Verdict, Is.EqualTo(Verdict.Fail));
+            Assert.That(About,                                      Is.Not.Empty);
+            Assert.That(About.Select(id => Verdicts[id].Verdict),   Is.All.EqualTo(Verdict.Fail));
         }
 
         /// <summary>
@@ -242,8 +325,19 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         [Test]
         public async Task TheWrongCloseCodeOverSSH_IsFound()
         {
-            Assert.That((await RunOfAClient("ssh", "invalid-utf8", true, OnInvalidUTF8.CloseWith1002))["EVQI-NET-OCPP-SSH-02"].Verdict, Is.EqualTo(Verdict.Fail));
-            Assert.That((await RunOfAServer("ssh", "invalid-utf8", true, OnInvalidUTF8.CloseWith1002))["EVQI-NET-OCPP-SSH-02"].Verdict, Is.EqualTo(Verdict.Fail));
+            Assert.That((await RunOfAClient("ocpp", "ssh", "invalid-utf8", true, OnInvalidUTF8.CloseWith1002))["EVQI-NET-OCPP-SSH-02"].Verdict, Is.EqualTo(Verdict.Fail));
+            Assert.That((await RunOfAServer("ocpp", "ssh", "invalid-utf8", true, OnInvalidUTF8.CloseWith1002))["EVQI-NET-OCPP-SSH-02"].Verdict, Is.EqualTo(Verdict.Fail));
+        }
+
+        /// <summary>
+        /// A list that does not say how many there are is found in every run, whatever it is about.
+        /// </summary>
+        [TestCase("wss")]
+        [TestCase("ssh")]
+        public async Task AListWithoutATotal_IsFound(String Transport)
+        {
+            Assert.That((await RunOfAClient("ocpi", Transport, "invalid-utf8", true, OnInvalidUTF8.CloseWith1007, new OCPIWithoutATotal(emsp, cpo)))["EVQI-NET-OCPI-12"].Verdict, Is.EqualTo(Verdict.Fail));
+            Assert.That((await RunOfAServer("ocpi", Transport, "invalid-utf8", true, OnInvalidUTF8.CloseWith1007, new OCPIWithoutATotal(cpo, emsp)))["EVQI-NET-OCPI-12"].Verdict, Is.EqualTo(Verdict.Fail));
         }
 
         #endregion

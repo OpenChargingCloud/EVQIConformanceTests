@@ -41,8 +41,11 @@ namespace cloud.charging.open.EVQI.Conformance
         /// <summary>The roles of the products it is about: "client", "server".</summary>
         public List<String>  Roles      { get; set; } = [];
 
-        /// <summary>"wss" or "ssh".</summary>
+        /// <summary>"wss" or "ssh", or "any" where it is about both.</summary>
         public String        Transport  { get; set; } = "";
+
+        /// <summary>"ocpp" or "ocpi", or "any" where it is about whatever is spoken.</summary>
+        public String        Protocol   { get; set; } = "any";
 
         /// <summary>How a user tests it again: "N1" to "N4".</summary>
         public String        Retest     { get; set; } = "";
@@ -61,6 +64,14 @@ namespace cloud.charging.open.EVQI.Conformance
 
         /// <summary>The German translation.</summary>
         public String        De         { get; set; } = "";
+
+        /// <summary>
+        /// Whether it is about a product of this role, over this transport, speaking this protocol.
+        /// </summary>
+        public Boolean IsAbout(String Role, String Transport, String Protocol)
+            => Roles.Contains(Role) &&
+               (this.Transport == "any" || this.Transport == Transport) &&
+               (this.Protocol  == "any" || this.Protocol  == Protocol);
 
         public override String ToString()
             => Id;

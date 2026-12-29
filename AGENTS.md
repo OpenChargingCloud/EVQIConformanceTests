@@ -43,7 +43,7 @@ dotnet test conformance/EVQIConformance.Transport.Tests -p:SkipFrontendBuild=tru
 ```
 
 - The core tests normally take a few seconds and need no submodule. Run them after every change.
-- The transport tests take well under a minute, but the first build takes longer. They need the submodules and the ISO 15118 schemas; the [README](README.md#build-and-test) says where these come from. If the schemas are missing, tell the user. Do not download them: accepting ISO's licence is up to the user.
+- The transport tests take one to two minutes, and the first build takes longer. They need the submodules and the ISO 15118 schemas; the [README](README.md#build-and-test) says where these come from. If the schemas are missing, tell the user. Do not download them: accepting ISO's licence is up to the user.
 - Run both before you call a change finished. Say which tests ran and which did not.
 - Tests stay on `127.0.0.1`. Never query a public time server or name server.
 - If a test fails because a port is already in use, repeat it before you look for a fault. Any other failure is real until it is explained.
@@ -52,15 +52,15 @@ dotnet test conformance/EVQIConformance.Transport.Tests -p:SkipFrontendBuild=tru
 
 1. **Catalogue:** add an entry to `catalogue/EVQI-NET.yaml` with a new id, a source, and the text in both languages. `MUST` and `MUSS`/`DARF`, and `SHOULD` and `SOLLTE`, have to occur equally often. A published id is never reused for something else.
 2. **Monitor:** add the id to the table in `TransportMonitors.cs`. Use an existing monitor if the property is the same.
-3. **Monitor tests:** add transcripts to `Cases()` in `TransportMonitorTests.cs`, at least one that passes and one that fails. Add an `Inconclusive` one where the run may prove nothing.
-4. **Bench:** if a new misbehaviour is needed, add its case to `TransportRuns.cs`. The bench does exactly one thing wrong per case, and for each role and transport a case belongs to exactly one requirement.
+3. **Monitor tests:** add transcripts to `Cases()` in `TransportMonitorTests.cs`, at least one that passes and one that fails. Add an `Inconclusive` one where the run may prove nothing. If a requirement is about what a product refuses, the bench first sends the same kind of request with nothing wrong in it, and the rule asks for its answer as `Proof`.
+4. **Bench:** if a new misbehaviour is needed, add its case to `TransportRuns.cs`. The bench does exactly one thing wrong per case, and what it does wrong is written down as an event that a monitor can see. A case may belong to several requirements, such as one of the transport and one of OCPI; a product that is wrong in this point then fails all of them. Cases about the messages of OCPI are in `OCPI.cs`.
 5. **Bench tests:** in `BenchTests.cs`, a product that is right has to pass, and one that is wrong in just this point has to be found.
 6. **Documents:** update the table and the number of requirements in both READMEs.
 
 ## Findings
 
 - What a product does not meet goes into `FINDINGS.en.md` and `FINDINGS.de.md` with a number (`F-03`, ...), the requirement and the versions of the product.
-- Then add its role and requirement to `known` in `OpenChargingCloudTests.cs`. The test now expects the failure, and turns red once it is gone.
+- Then add its product, role and requirement to `known` in `OpenChargingCloudTests.cs`. The test now expects the failure, and turns red once it is gone.
 - A finding that was fixed stays in the document and is marked as fixed. Remove it from `known`.
 - First make sure that the fault is not in the bench. For SSH, the bench and the first products share a library (Hermod), so a fault of both does not show.
 

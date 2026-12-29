@@ -4,14 +4,20 @@
 
 Was die Tests in Produkten und Spezifikationen gefunden haben. Einen offenen Befund erwarten die Tests, und sie werden rot, sobald er verschwunden ist. Ein behobener bleibt hier stehen; taucht er wieder auf, werden sie ebenfalls rot.
 
-Gefunden am 2026-12-26 unter Windows: Ladestation und CSMS aus [EVChargingTestEnvironment](https://github.com/OpenChargingCloud/EVChargingTestEnvironment) `4c3a2ce`, mit Hermod `fd6bc3c1`.
+F-01 und F-02 wurden am 2026-12-26 unter Windows gefunden: Ladestation und CSMS aus [EVChargingTestEnvironment](https://github.com/OpenChargingCloud/EVChargingTestEnvironment) `4c3a2ce`, mit Hermod `fd6bc3c1`. F-03 bis F-08 wurden am 2026-12-29 gefunden, ebenfalls unter Windows: CSMS und EMSP aus `cd1ff1a`, mit WWCP_OCPI `d0d3387a` und Hermod `8d3cb9ea`.
 
 | Nr. | Produkt | Anforderung | Stufe | Stand |
 |---|---|---|---|---|
 | F-01 | Ladestation | `EVQI-NET-OCPP-SSH-05` | should | behoben am 2026-12-26 |
 | F-02 | CSMS | `EVQI-NET-OCPP-SSH-05` | should | behoben am 2026-12-26 |
+| F-03 | CSMS, EMSP | `EVQI-NET-OCPI-07` | must | offen |
+| F-04 | CSMS, EMSP | `EVQI-NET-OCPI-10` | must | offen |
+| F-05 | CSMS, EMSP | `EVQI-NET-OCPI-01`, `-02` | must | offen |
+| F-06 | CSMS, EMSP | `EVQI-NET-OCPI-02` | must | offen |
+| F-07 | CSMS, EMSP | `EVQI-NET-OCPI-12` | must | offen |
+| F-08 | EMSP | `EVQI-NET-OCPI-09` | must | offen |
 
-Alle anderen Anforderungen, die für die beiden Produkte gelten, wurden erfüllt.
+Station und CSMS haben über OCPP alle anderen Anforderungen erfüllt, CSMS und EMSP über OCPI ebenso, wenn der Prüfstand die Verbindung aufgebaut hat. Bauen sie die Verbindung selbst auf, bleiben wegen F-07 die meisten Anforderungen an die Nachrichten offen.
 
 ## F-01: Die Station macht nach einem WELCOME ohne Subprotokoll weiter
 
@@ -31,4 +37,39 @@ Hermods Nachrichtenschicht hat auf beiden Seiten die neue Option `RequireSubprot
 
 Der Client sendet jetzt auch CLOSE `1002`, wenn der Server ein nicht angebotenes Subprotokoll wählt. Vorher legte er ohne Angabe eines Grundes auf. Die Anforderung `EVQI-NET-OCPP-SSH-01` war damit schon erfüllt, nun erfährt der Server auch, warum.
 
+## F-03: Eine Aktion mit Versionsangabe ist nicht bekannt
+
+`GetLocations.v2.3.0` und `ocpi.GetLocations.v2.3.0` sind auf einer Verbindung mit `ocpi2.3.0` dasselbe wie `GetLocations` ([OCPI over WebSocket and SSH][ocpi], Abschnitt 5.3). CSMS und EMSP antworten auf beide mit `NotImplemented`. In Abschnitt 12.2 des Papiers steht das schon als nicht gebaut.
+
+## F-04: Objekte aus der Zukunft werden angenommen
+
+Der Prüfstand sendet ein Objekt, dessen `last_updated` 10 Minuten voraus ist. CSMS und EMSP nehmen es an. Sie müssten es mit `FormationViolation` ablehnen (Abschnitt 10.6), denn ein solches Objekt blockiert jede spätere Änderung, bis seine Zeit gekommen ist. In WWCP_OCPI fand sich keine Prüfung dafür.
+
+## F-05: OCPI läuft ohne Subprotokoll weiter
+
+- **Als Server** antworten CSMS und EMSP auf ein HELLO ohne Subprotokolle mit einem WELCOME. Sie müssten es mit `unsupported-subprotocol` ablehnen (Abschnitt 3.2). Über einen WebSocket lehnen beide richtig mit `400` ab.
+- **Als Clients** behalten beide die Verbindung, wenn der Server kein Subprotokoll bestätigt, über SSH und über einen WebSocket. Sie müssten sie mit `1002` schließen.
+
+Über SSH ist das dasselbe wie F-01 und F-02 bei OCPP. Seitdem hat Hermod die Option `RequireSubprotocol`, aber WWCP_OCPI schaltet sie nicht ein.
+
+## F-06: Über einen WebSocket endet die Verbindung bei fremdem Subprotokoll ohne CLOSE
+
+Wählt der Server ein Subprotokoll, das der Client nicht angeboten hat, beenden CSMS und EMSP die Verbindung sofort, aber ohne CLOSE `1002` (Abschnitt 3.2). Der Server erfährt nicht, warum. Über SSH senden sie es. Die Ursache liegt in Hermods `WebSocketClient`: Er bricht die Verbindung ab.
+
+## F-07: Wer die Verbindung aufbaut, weiß nicht, wer am anderen Ende ist
+
+Bauen CSMS oder EMSP die Verbindung auf, kann ihnen niemand sagen, welche Partei der Server ist: Ihre Einstellungen lehnen eine Verbindung ab, die das angibt. Das Papier verlangt es in Abschnitt 4.1. Sie wissen also nicht, wer sie fragt, und lehnen mit `SecurityError` ab: das CSMS die Frage nach seinen Standorten, der EMSP die nach seinen Tokens.
+
+Verletzt ist damit `EVQI-NET-OCPI-12`. Weil das Produkt auch richtige Anfragen ablehnt, bleiben für es als Client offen:
+
+- CSMS: `EVQI-NET-OCPI-03`, `-04` und `-06` bis `-11`
+- EMSP: `EVQI-NET-OCPI-03`, `-04`, `-06` bis `-08` und `-11`
+
+## F-08: Ein EMSP, der die Verbindung aufbaut, nimmt von einem CPO an, was einem anderen gehört
+
+Der EMSP hat zwei CPOs als Partner und baut die Verbindung zu einem davon auf. Dieser sendet einen Standort des anderen. Der EMSP nimmt ihn an. Er müsste mit `SecurityError` antworten (Abschnitt 4.4): Sonst kann jeder CPO, den er anwählt, die Standorte aller anderen ändern.
+
+Die Ursache ist F-07: Ohne zu wissen, wer am anderen Ende ist, prüft der EMSP nur, ob der Eigentümer einer seiner Partner ist. Baut der CPO die Verbindung auf, lehnt der EMSP richtig ab.
+
+[ocpi]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/OCPI/OCPI-over-WebSocket-and-SSH.md
 [paper]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureConnections/SSH-Transport.md

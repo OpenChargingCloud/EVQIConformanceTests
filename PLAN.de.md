@@ -96,7 +96,7 @@ Ohne nummerierte, eindeutige Anforderungen gibt es nichts zu zertifizieren. **Ph
 | `EVQI-NET-WS` | RFC 6455: Handshake, Subprotokoll, Frames, Close-Codes, Grenzen | Autobahn in beide Richtungen, viele eigene Tests in Hermod | Anwendung auf fremde Produkte |
 | `EVQI-NET-SSH` | Host-Key-Prüfung, Strict KEX, Algorithmen, Anmeldung | SSHConformanceTests mit neun fremden Implementierungen | Anwendung auf fremde Produkte |
 | `EVQI-NET-OCPP-SSH` | Subsystem `ocpp@open.charging.cloud`: HELLO, Frames, Identität, Rechte | [Papier][ocpp-ssh] mit Testvektoren, End-to-End-Tests | Vektoren stammen aus Hermods eigenem Encoder. Für die Frames gibt es zwei unabhängige Codecs (AsyncSSH in SSHConformanceTests und der des Prüfstands), die Vektoren sind damit aber noch nicht gegengerechnet; keine zweite Implementierung von OCPP darüber bekannt |
-| `EVQI-NET-OCPI-WS` | OCPI-Module als Nachrichten über WebSocket: Subprotokolle `ocpi2.3.0` und `ocpi` als Default-Namespace, Version und Hersteller-Varianten im Namen der Aktion, Rechte je Partei | [Papier, Entwurf 0.3][ocpi-messages] mit allen Modulen; Code in [WWCP_OCPI][wwcp-ocpi] | Papier noch nicht freigegeben; im Code 35 Nachrichten (Standorte, Ladevorgänge, CDRs, Tarife, Tokens, Kommandos, HubClientInfo), Ladeprofile und Bezahlen fehlen; Namespaces und Versionen in Aktionen fehlen noch |
+| `EVQI-NET-OCPI-WS` | OCPI-Module als Nachrichten über WebSocket: Subprotokolle `ocpi2.3.0` und `ocpi` als Default-Namespace, Version und Hersteller-Varianten im Namen der Aktion, Rechte je Partei | [Papier, Entwurf 0.3][ocpi-messages] mit allen Modulen; Code in [WWCP_OCPI][wwcp-ocpi] | Papier noch nicht freigegeben; im Code 35 Nachrichten (Standorte, Ladevorgänge, CDRs, Tarife, Tokens, Kommandos, HubClientInfo), Ladeprofile und Bezahlen fehlen; Namespaces und Versionen in Aktionen fehlen noch; 12 Anforderungen im Katalog unter `EVQI-NET-OCPI`, dieselben für beide Transporte |
 | `EVQI-NET-OCPI-SSH` | dieselben Nachrichten über das Subsystem `ocpi@open.charging.cloud` | Code und Tests in [WWCP_OCPI][wwcp-ocpi], ein End-to-End-Aufbau | wie bei WebSocket |
 | `EVQI-NET-CBOR` | Metrological CBOR statt JSON: im Mischbetrieb mit JSON auf derselben Verbindung (Text- und Binary-Frames), deterministische Kodierung, Größen mit Einheit, kein Rückfall auf JSON, wenn CBOR fest eingestellt ist | [Papier][ocpp-cbor] mit Umsetzung für OCPP 2.1 und 1.6, eigene Tests | bei OCPI stehen die Einheiten im [Entwurf][ocpi-messages], der Code übersetzt JSON aber nur allgemein nach CBOR; keine zweite Implementierung bekannt; der Mischbetrieb fehlt noch im Code, dort hat jede Verbindung eine feste Kodierung |
 
@@ -144,7 +144,7 @@ RFC 9325 und BSI TR-02102 bleiben Vergleichsquellen. Jede Abweichung wird im Pro
 - **Kryptoprofil und eigene Papiere:** *OCPP over SSH* 11.2 nennt als Host-Keys nur Ed25519 und ECDSA, 9.2 ebenso für die Schlüssel der Station. Das ist zusammen nur **eine** Verfahrensfamilie. Das Papier braucht an beiden Stellen eine zweite. Bei TLS über TCP hängt ML-KEM vermutlich von der Bibliothek des Betriebssystems ab; das ist je Plattform zu messen. Vergleichsquellen: [RFC 9325](https://datatracker.ietf.org/doc/html/rfc9325) und BSI TR-02102, Teil 2 für TLS und Teil 4 für SSH.
 - **OCPI über WebSocket und SSH freigeben und umsetzen.** Der [Entwurf][ocpi-messages] beschreibt alle Module von OCPI 2.3.0. Rahmen, Subprotokolle, Fehlercodes und Rechte gibt es im Code schon. Als Nachrichten gibt es dort alle Aktionen für Standorte, Ladevorgänge, Abrechnungsdaten (CDRs), Tarife, Tokens und Kommandos sowie `GetClientInfos` und `PutClientInfo`, zusammen 35, jeweils in JSON und CBOR. CSMS und EMSP senden sie auch von sich aus und holen nach einer Unterbrechung nach, was die Gegenseite noch nicht hat. Ob sie OCPI über HTTPS mit Token oder über WebSocket/SSH sprechen, ist für alle oder je Partner einstellbar. Das CSMS erzeugt aber noch keine OCPI-Ladevorgänge aus seinen OCPP-Transaktionen und führt von den Kommandos nur `UnlockConnector` aus. Es fehlen Versionen und Zugangsdaten, Ladeprofile, Bezahlen, Buchungen und der Rechnungsabgleich.
 - **OCPI in Metrological CBOR umsetzen:** Welches Feld welche Einheit trägt, legt der Entwurf fest, zum Beispiel kWh für `kwh` im Ladevorgang. OCPI schreibt solche Werte als bloße Zahl, die Einheit steht nur im Feldnamen oder in der Beschreibung.
-- **Bekannte eigene Abweichungen**, zum Beispiel: Ein HELLO oder WELCOME ohne Subprotokoll wird heute angenommen, laut Papier soll die Verbindung enden (12.3).
+- **Bekannte eigene Abweichungen** stehen in den [Befunden](FINDINGS.de.md). Offen sind die bei OCPI, F-03 bis F-08. Die schwerste: Ein EMSP, der die Verbindung aufbaut, nimmt von einem CPO die Standorte eines anderen an.
 - **Es gibt mehr als eine TLS-Implementierung.** Hermod nutzt für TLS über TCP `SslStream`, also SChannel unter Windows und OpenSSL unter Linux, und daneben BouncyCastle (im Code unter `RawPublicKeys`). Jede davon ist einzeln zu prüfen. Der Beleg nennt deshalb TLS-Bibliothek, Version und Betriebssystem.
 
 **Grenze:** Von außen nicht prüfbar sind die Qualität der Zufallszahlen, die Ablage der Schlüssel und Seitenkanäle. Dafür braucht es eine Herstellererklärung oder vorhandene Nachweise. Der Beleg weist das getrennt aus.
@@ -490,17 +490,17 @@ FINDINGS.*.md Befunde in Spezifikation und Implementierungen
 
 Größe **S / M / L** ist relativ zueinander gemeint und keine Zeitangabe.
 
-**Stand am 2026-12-26.** Der erste Durchstich des Transportmoduls läuft: zwölf Anforderungen, Station und CSMS als Prüflinge, über WSS und SSH. Noch ist kein Arbeitspaket ganz abgeschlossen.
+**Stand am 2026-12-29.** Die ersten beiden Durchstiche des Transportmoduls laufen: 24 Anforderungen, zwölf davon zu OCPI 2.3.0 als Nachrichten. Prüflinge sind Station und CSMS über OCPP sowie CSMS und EMSP über OCPI, jeweils über WSS und SSH. Noch ist kein Arbeitspaket ganz abgeschlossen.
 
 | AP | Vorhanden | Es fehlt |
 |---|---|---|
 | 0.2 | Repository, Submodul, Lizenz AGPL 3.0 (entschieden am 2026-12-26), Build unter Windows | CI, Debian |
 | 1.1 | Format `evqi-catalogue/1`, beide Sprachen je Anforderung, mit Tests | Versionsregeln, CI-Prüfung |
 | 1.2 | Minimalfassung für M1 in `catalogue/EVQI-NET.yaml` | alles Weitere aus 3.4 |
-| 2.1 | Verlauf `evqi-transcript/1` für WebSocket und SSH | CBOR, OCPI, Zeit |
+| 2.1 | Verlauf `evqi-transcript/1` für WebSocket und SSH, mit OCPP und OCPI als JSON | CBOR, Zeit |
 | 2.2 | Monitore mit Fristen; jeder Fail nennt die Ereignisse | |
-| 3.2 | fremde CA, falscher Name, fremder Host-Key, falsches und fehlendes Subprotokoll, ungültiges UTF-8, falsche Zugangsdaten | Strict KEX, kaputte und zu große Frames |
-| 3.6 | Station und CSMS geprüft, zwei [Befunde](FINDINGS.de.md), beide behoben | Local Controller, Zeit |
+| 3.2 | fremde CA, falscher Name, fremder Host-Key, falsches und fehlendes Subprotokoll, ungültiges UTF-8, falsche Zugangsdaten; bei OCPI auch unbekannte, falsch aufgebaute und verirrte Nachrichten, fremde Parteien und Objekte, Zeiten in der Zukunft | Strict KEX, kaputte und zu große Frames; bei OCPI Kommandos, wiederholte und gleichzeitige Anfragen |
+| 3.6 | Station, CSMS und EMSP geprüft, acht [Befunde](FINDINGS.de.md), zwei davon behoben | Local Controller, Zeit |
 
 Für M1 fehlen damit noch AP 3.1 in Minimalfassung, das Feldwerkzeug (3.11) und der Beleg (4.1 bis 4.3, 4.7).
 

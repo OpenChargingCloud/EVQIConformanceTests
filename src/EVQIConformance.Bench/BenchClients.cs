@@ -50,7 +50,8 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
 
     /// <summary>
-    /// The bench as the client that connects to a product: it stands in for a charging station.
+    /// The bench as the client that connects to a product: it stands in for a charging station, or for a
+    /// party of OCPI.
     /// </summary>
     public abstract class ABenchClient(Recorder Recorder)
     {
@@ -62,6 +63,9 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
         /// <summary>"wss" or "ssh".</summary>
         public abstract String              Transport      { get; }
+
+        /// <summary>What it speaks.</summary>
+        public BenchProtocol                Protocol            { get; init; } = new OCPP();
 
         /// <summary>
         /// Whether it takes any server, and any subprotocol or none. Only for the tests of the bench,
@@ -97,7 +101,7 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
                 if (wire is null)
                     return null;
 
-                var session = new BenchSession(wire, recorder, connection, InvalidUTF8);
+                var session = new BenchSession(wire, recorder, connection, Protocol, InvalidUTF8);
 
                 _ = Task.Run(() => session.Run());
 
@@ -245,6 +249,7 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
             // In a probe the bench stays, to see what the server does with it.
             if (Behaviour.Phase == "control" && !Takes(Behaviour, chosen))
             {
+                await new WebSocketWire(tls, IsClient: true).Send(WireKind.Close, new Byte[] { 0x03, 0xEA }, CancellationToken);       // 1002
                 recorder.Add(Party.Bench, Connection, EventKinds.Ended, ("how", "the subprotocol was not offered"));
                 client.Dispose();
                 return null;
@@ -341,7 +346,7 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
                 recorder.Add(Party.Product, Connection, EventKinds.SignedIn, ("user", User));
 
-                var wire  = new SshWire(await ssh.OpenSubsystem(SSHBenchServer.Subsystem, CancellationToken: CancellationToken));
+                var wire  = new SshWire(await ssh.OpenSubsystem(Protocol.Subsystem, CancellationToken: CancellationToken));
 
                 // "evqiUnknown": a server ignores what it does not know, and is asked to every time.
                 var hello = new JsonObject { ["maxMessageSize"] = 1024 * 1024, ["evqiUnknown"] = true };

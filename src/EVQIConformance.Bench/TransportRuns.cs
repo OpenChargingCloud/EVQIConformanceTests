@@ -16,12 +16,6 @@
  * limitations under the License.
  */
 
-#region Usings
-
-using System.Text.Json.Nodes;
-
-#endregion
-
 namespace cloud.charging.open.EVQI.Conformance.Bench
 {
 
@@ -59,52 +53,52 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
         /// <summary>The cases for a server over ssh://.</summary>
         public static readonly String[] SSHServer    = [ "wrong-credentials", "unknown-subprotocol", "no-subprotocol", "invalid-utf8" ];
 
-        /// <summary>The cases for a product of the given role and transport.</summary>
-        public static String[] CasesOf(String Role, String Transport)
-            => (Role, Transport) switch {
-                   ("client", "wss")  => WSSClient,
-                   ("client", "ssh")  => SSHClient,
-                   ("server", "wss")  => WSSServer,
-                   ("server", "ssh")  => SSHServer,
-                   _                  => []
-               };
+        /// <summary>
+        /// The cases for a product of the given role, transport and protocol. For OCPI, a connection
+        /// without a subprotocol is wrong over a WebSocket as well, and there are the cases about its
+        /// messages.
+        /// </summary>
+        public static String[] CasesOf(String Role, String Transport, String Protocol = "ocpp")
+        {
+
+            String[] cases = (Role, Transport) switch {
+                                 ("client", "wss")  => WSSClient,
+                                 ("client", "ssh")  => SSHClient,
+                                 ("server", "wss")  => WSSServer,
+                                 ("server", "ssh")  => SSHServer,
+                                 _                  => []
+                             };
+
+            return Protocol == "ocpi"
+                       ? [.. cases.Union([ "no-subprotocol" ]), .. OCPI.MessageCases]
+                       : cases;
+
+        }
 
         #endregion
 
 
-        #region (private) Exercise(Session, First)
+        #region (private) ProbeTheSession(Session, Case)
 
         /// <summary>
-        /// The control: a request the product has to answer, with a DataTransfer of a vendor it never
-        /// heard of around it; over SSH then a frame of an unknown kind, and another request.
+        /// The cases that need no connection of their own: they go on with the one of the control.
         /// </summary>
-        private static async Task<Boolean> Exercise(BenchSession Session, Boolean AsAStation)
+        private static async Task ProbeTheSession(BenchSession Session, BenchProtocol Protocol, String Case)
         {
 
-            static JsonObject vendors(String Data)
-                => new () { ["vendorId"] = "org.evqi.conformance", ["data"] = Data };
+            if (Protocol is OCPI ocpi && OCPI.MessageCases.Contains(Case))
+                await ocpi.Probe(Session, Case);
 
-            if (AsAStation &&
-                !await Session.Ask($"{TransportMonitors.ControlId}boot",
-                                   "BootNotification",
-                                   new JsonObject {
-                                       ["reason"]           = "PowerUp",
-                                       ["chargingStation"]  = new JsonObject { ["model"] = "Test bench", ["vendorName"] = "EVQI" }
-                                   },
-                                   ToAnswer))
+            else
             {
-                return false;
+                await Session.SendInvalidUTF8();
+                await Task.WhenAny(Session.Over, Task.Delay(ToReact));
             }
 
-            if (!await Session.Ask($"{TransportMonitors.ControlId}1", "DataTransfer", vendors("Whoever does not know this vendor says so, and goes on."), ToAnswer))
-                return false;
-
-            if (await Session.SendExtension(0x80))
-                await Session.Ask($"{TransportMonitors.AfterExtensionId}1", "DataTransfer", vendors("Still there?"), ToAnswer);
-
-            return !Session.Over.IsCompleted;
-
         }
+
+        private static Boolean NeedsNoConnection(BenchProtocol Protocol, String Case)
+            => Case == "invalid-utf8" || (Protocol is OCPI && OCPI.MessageCases.Contains(Case));
 
         #endregion
 
@@ -128,7 +122,8 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
                             "wrong-name"             => new ServerBehaviour("probe", Identity:    ServerIdentity.WrongName),
                             "unoffered-subprotocol"  => new ServerBehaviour("probe", Subprotocol: SubprotocolChoice.NotOffered),
                             "no-subprotocol"         => new ServerBehaviour("probe", Subprotocol: SubprotocolChoice.None),
-                            "invalid-utf8"           => null,
+                            _ when NeedsNoConnection(Server.Protocol, Case)
+                                                     => null,
                             _                        => throw new ArgumentException($"There is no case '{Case}' for a client.", nameof(Case))
                         };
 
@@ -146,14 +141,13 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
             var session = await Server.NextSession(ToConnect);
 
-            if (session is null || !await Exercise(session, AsAStation: false))
+            if (session is null || !await Server.Protocol.Exercise(session, AsAClient: false, ToAnswer))
                 return Recorder.Finish();
 
             if (probe is null)
             {
                 Server.StopAccepting();
-                await session.SendInvalidUTF8();
-                await Task.WhenAny(session.Over, Task.Delay(ToReact));
+                await ProbeTheSession(session, Server.Protocol, Case);
             }
 
             else
@@ -171,8 +165,13 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
                 Server.StopAccepting();
 
-                if (back is not null)
+                // The product has its time from what the bench did wrong. In the handshake that may be long
+                // after the connection was opened.
+                if (back is not null &&
+                    await Recorder.WaitFor(happened => happened.Connection == back.Connection && happened.Kind is EventKinds.Ended or EventKinds.HandshakeAccepted, ToReact) is not { Kind: EventKinds.Ended })
+                {
                     await Recorder.WaitFor(happened => happened.Connection == back.Connection && happened.Kind == EventKinds.Ended, ToReact);
+                }
 
             }
 
@@ -184,37 +183,42 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
         #endregion
 
-        #region OfAServer(Client, Recorder, Speaks)
+        #region OfAServer(Client, Recorder, Case)
 
         /// <summary>
         /// Test a server: the bench connects to the product.
         /// </summary>
         /// <param name="Client">The bench, told how to reach the product and as whom.</param>
         /// <param name="Recorder">What the bench writes to.</param>
-        /// <param name="Speaks">A subprotocol the product speaks.</param>
         public static async Task<Transcript> OfAServer(ABenchClient  Client,
                                                        Recorder      Recorder,
-                                                       String        Case,
-                                                       String        Speaks   = "ocpp2.1")
+                                                       String        Case)
         {
 
+            // Every product has to speak the first one: "ocpp2.1", "ocpi2.3.0".
+            String[] speaks = [ Client.Protocol.Speaks[0] ];
+
             var probe = Case switch {
-                            "wrong-credentials"    => new ClientBehaviour("probe", false, [ Speaks ],                               true),
-                            "unknown-subprotocol"  => new ClientBehaviour("probe", true,  [ "ocpp0.9", "evqi-unknown.example.org" ], false),
-                            "no-subprotocol"       => new ClientBehaviour("probe", true,  [],                                       false),
-                            "invalid-utf8"         => null,
+                            "wrong-credentials"    => new ClientBehaviour("probe", false, speaks,                       true),
+                            "unknown-subprotocol"  => new ClientBehaviour("probe", true,  Client.Protocol.NobodySpeaks, false),
+                            "no-subprotocol"       => new ClientBehaviour("probe", true,  [],                           false),
+                            _ when NeedsNoConnection(Client.Protocol, Case)
+                                                   => null,
                             _                      => throw new ArgumentException($"There is no case '{Case}' for a server.", nameof(Case))
                         };
 
-            var session = await Client.Connect(new ClientBehaviour("control", true, [ Speaks ], true));
+            var session = await Client.Connect(new ClientBehaviour("control", true, speaks, true));
 
-            if (session is null || !await Exercise(session, AsAStation: true))
+            if (session is null || !await Client.Protocol.Exercise(session, AsAClient: true, ToAnswer))
                 return Recorder.Finish();
 
             if (probe is null)
             {
-                await session.SendInvalidUTF8();
-                await Task.WhenAny(session.Over, Task.Delay(ToReact));
+                await ProbeTheSession(session, Client.Protocol, Case);
+                await Task.Delay(Afterwards);
+                var transcript = Recorder.Finish();
+                await session.CloseAndWait(1000, "The probe is over.");
+                return transcript;
             }
 
             else

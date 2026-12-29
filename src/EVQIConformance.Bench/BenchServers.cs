@@ -89,17 +89,12 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
 
     /// <summary>
-    /// The bench as the server a product connects to: it stands in for a CSMS.
+    /// The bench as the server a product connects to: it stands in for a CSMS, or for a party of OCPI.
     /// </summary>
     public abstract class ABenchServer : IAsyncDisposable
     {
 
         #region Data
-
-        /// <summary>
-        /// The subprotocols the bench speaks.
-        /// </summary>
-        public static readonly String[]           Speaks       = [ "ocpp2.1", "ocpp2.0.1", "ocpp1.6" ];
 
         private readonly TcpListener              listener     = new (IPAddress.Loopback, 0);
         private readonly CancellationTokenSource  stopping     = new ();
@@ -111,6 +106,9 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
         /// <summary>"wss" or "ssh".</summary>
         public abstract String     Transport      { get; }
+
+        /// <summary>What it speaks.</summary>
+        public BenchProtocol       Protocol       { get; init; } = new OCPP();
 
         /// <summary>The port it listens on.</summary>
         public Int32               Port
@@ -242,7 +240,7 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
         protected async Task Talk(IWire Wire, Int32 Connection, CancellationToken CancellationToken)
         {
 
-            var session = new BenchSession(Wire, recorder, Connection, InvalidUTF8);
+            var session = new BenchSession(Wire, recorder, Connection, Protocol, InvalidUTF8);
 
             sessions.Writer.TryWrite(session);
 
@@ -252,18 +250,18 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
 
         #endregion
 
-        #region (protected static) Choose(Behaviour, Offered)
+        #region (protected) Choose(Behaviour, Offered)
 
         /// <summary>
         /// The subprotocol chosen, and whether there is a handshake at all.
         /// </summary>
-        protected static (Boolean Accepted, String? Subprotocol) Choose(ServerBehaviour Behaviour, String[] Offered)
+        protected (Boolean Accepted, String? Subprotocol) Choose(ServerBehaviour Behaviour, String[] Offered)
 
             => Behaviour.Subprotocol switch {
-                   // One that exists: a client that only knows the names of OCPP would take it.
-                   SubprotocolChoice.NotOffered  => (true, Speaks.Append("ocpp1.5").First(name => !Offered.Contains(name))),
+                   // One that exists: a client that only knows the names would take it.
+                   SubprotocolChoice.NotOffered  => (true, Protocol.Speaks.Append(Protocol.AlsoExists).First(name => !Offered.Contains(name))),
                    SubprotocolChoice.None        => (true, null),
-                   _                             => Offered.FirstOrDefault(Speaks.Contains) is String chosen
+                   _                             => Offered.FirstOrDefault(Protocol.Speaks.Contains) is String chosen
                                                         ? (true,  chosen)
                                                         : (false, null)
                };
@@ -511,11 +509,6 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
     {
 
         /// <summary>
-        /// The subsystem OCPP is spoken on.
-        /// </summary>
-        public const String Subsystem = "ocpp@open.charging.cloud";
-
-        /// <summary>
         /// How long the bench reads what came before the product hung up. This takes milliseconds,
         /// except where the product leaves without closing its channel: then nothing more comes.
         /// </summary>
@@ -601,7 +594,7 @@ namespace cloud.charging.open.EVQI.Conformance.Bench
                                          Authenticator  = new Door(this, Connection),
                                          Subsystems     = (session, name, cancellationToken) =>
                                                               ValueTask.FromResult<SshSubsystemHandler?>(
-                                                                  name == Subsystem
+                                                                  name == Protocol.Subsystem
                                                                       ? async (context, closed) => {
                                                                             var talk = ServeChannel(context);
                                                                             talks.Add(talk);

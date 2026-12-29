@@ -93,6 +93,12 @@ namespace cloud.charging.open.EVQI.Conformance
         /// </summary>
         public Func<TranscriptEvent, String?>?                            Complaint     { get; init; }
 
+        /// <summary>
+        /// D: what has to stand before A on the same connection, or A proves nothing. A product that
+        /// refuses everything would otherwise pass every test about what it has to refuse.
+        /// </summary>
+        public Func<TranscriptEvent, Boolean>?                            Proof         { get; init; }
+
         /// <summary>What A is, in words, for the reason of a verdict.</summary>
         public required String                                            WhenText      { get; init; }
 
@@ -101,6 +107,9 @@ namespace cloud.charging.open.EVQI.Conformance
 
         /// <summary>What C is, in words.</summary>
         public String                                                     NeverText     { get; init; } = "";
+
+        /// <summary>What D is, in words.</summary>
+        public String                                                     ProofText     { get; init; } = "";
 
 
         #region Judge(Transcript)
@@ -118,6 +127,13 @@ namespace cloud.charging.open.EVQI.Conformance
 
             foreach (var trigger in triggers)
             {
+
+                if (Proof is not null &&
+                    !Transcript.Events.Any(happened => happened.Connection == trigger.Connection && happened.Number < trigger.Number && Proof(happened)))
+                {
+                    open ??= new Judgement(Verdict.Inconclusive, $"Nothing follows from {WhenText}: before it, {ProofText} is missing.", [ trigger ]);
+                    continue;
+                }
 
                 var later   = Transcript.Events.Where(happened => happened.Connection == trigger.Connection && happened.Number > trigger.Number).ToArray();
                 var worst   = Never is not null ? later.FirstOrDefault(happened => Never(trigger, happened)) : null;

@@ -4,14 +4,20 @@
 
 What the tests found in products and specifications. The tests expect an open finding, and turn red when it is gone. A mended one stays here; if it comes back, they turn red as well.
 
-Found on 2026-12-26 under Windows: charging station and CSMS of [EVChargingTestEnvironment](https://github.com/OpenChargingCloud/EVChargingTestEnvironment) `4c3a2ce`, with Hermod `fd6bc3c1`.
+F-01 and F-02 were found on 2026-12-26 under Windows: charging station and CSMS of [EVChargingTestEnvironment](https://github.com/OpenChargingCloud/EVChargingTestEnvironment) `4c3a2ce`, with Hermod `fd6bc3c1`. F-03 to F-08 were found on 2026-12-29, also under Windows: CSMS and EMSP of `cd1ff1a`, with WWCP_OCPI `d0d3387a` and Hermod `8d3cb9ea`.
 
 | No. | Product | Requirement | Level | State |
 |---|---|---|---|---|
 | F-01 | Charging station | `EVQI-NET-OCPP-SSH-05` | should | mended on 2026-12-26 |
 | F-02 | CSMS | `EVQI-NET-OCPP-SSH-05` | should | mended on 2026-12-26 |
+| F-03 | CSMS, EMSP | `EVQI-NET-OCPI-07` | must | open |
+| F-04 | CSMS, EMSP | `EVQI-NET-OCPI-10` | must | open |
+| F-05 | CSMS, EMSP | `EVQI-NET-OCPI-01`, `-02` | must | open |
+| F-06 | CSMS, EMSP | `EVQI-NET-OCPI-02` | must | open |
+| F-07 | CSMS, EMSP | `EVQI-NET-OCPI-12` | must | open |
+| F-08 | EMSP | `EVQI-NET-OCPI-09` | must | open |
 
-All other requirements that apply to the two products were met.
+Station and CSMS met all other requirements over OCPP, and CSMS and EMSP met all others over OCPI where the bench dialled them. Where they dial themselves, F-07 leaves most of the message requirements undecided.
 
 ## F-01: The station goes on after a WELCOME without a subprotocol
 
@@ -25,10 +31,45 @@ A client that offers no subprotocol gets a WELCOME without one. The CSMS should 
 
 Both deviations were known before; the paper listed them in section 12.3. It was the task of the bench to find them without being told.
 
-## How both were mended
+## How F-01 and F-02 were mended
 
 Hermod's message layer has a new option on both sides, `RequireSubprotocol`. It is off by default, as a subsystem such as `wwcp@open.charging.cloud` needs no subprotocol. `WWCP_OCPP` always switches it on for OCPP. This is in Hermod since `8d3cb9ea` and in WWCP_OCPP since `65864c181`.
 
 The client now also sends CLOSE `1002` when the server chooses a subprotocol that was not offered. Before, it hung up without a reason. `EVQI-NET-OCPP-SSH-01` was met by that already; now the server learns why.
 
+## F-03: An action that names its version is not known
+
+`GetLocations.v2.3.0` and `ocpi.GetLocations.v2.3.0` are `GetLocations` on a connection of `ocpi2.3.0` ([OCPI over WebSocket and SSH][ocpi], section 5.3). CSMS and EMSP answer both with `NotImplemented`. Section 12.2 of the paper already lists this as not built.
+
+## F-04: Objects from the future are taken
+
+The bench sends an object whose `last_updated` is 10 minutes ahead. CSMS and EMSP take it. They should refuse it with `FormationViolation` (section 10.6), as such an object blocks every later change until its time has come. No check for this was found in WWCP_OCPI.
+
+## F-05: OCPI goes on without a subprotocol
+
+- **As servers**, CSMS and EMSP answer a HELLO without subprotocols with a WELCOME. They should refuse it with `unsupported-subprotocol` (section 3.2). Over a WebSocket both refuse rightly with `400`.
+- **As clients**, both keep the connection when the server agrees on no subprotocol, over SSH and over a WebSocket. They should close it with `1002`.
+
+Over SSH this is what F-01 and F-02 were for OCPP. Hermod has had the option `RequireSubprotocol` since then, but WWCP_OCPI does not switch it on.
+
+## F-06: Over a WebSocket, a foreign subprotocol ends the connection without a CLOSE
+
+When the server chooses a subprotocol that the client did not offer, CSMS and EMSP end the connection at once, but without CLOSE `1002` (section 3.2). The server does not learn why. Over SSH they send it. The cause is in Hermod's `WebSocketClient`: it cancels the connection.
+
+## F-07: Who dials does not know who is at the other end
+
+Where CSMS or EMSP dial, nobody can tell them which party the server is: their settings refuse a connection that names it. The paper asks for this in section 4.1. So they do not know who is asking them, and refuse with `SecurityError`: the CSMS a request for its locations, and the EMSP one for its tokens.
+
+What fails is `EVQI-NET-OCPI-12`. Because the product also refuses requests that are right, these stay undecided for it as a client:
+
+- CSMS: `EVQI-NET-OCPI-03`, `-04` and `-06` to `-11`
+- EMSP: `EVQI-NET-OCPI-03`, `-04`, `-06` to `-08` and `-11`
+
+## F-08: An EMSP that dials takes from one CPO what belongs to another
+
+The EMSP has two CPOs as partners, and dials one of them. This one sends a location of the other one. The EMSP takes it. It should answer `SecurityError` (section 4.4): otherwise every CPO it dials can change the locations of all others.
+
+The cause is F-07: without knowing who is at the other end, the EMSP only checks that the owner is one of its partners. Where the CPO dials, it refuses rightly.
+
+[ocpi]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/OCPI/OCPI-over-WebSocket-and-SSH.md
 [paper]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureConnections/SSH-Transport.md

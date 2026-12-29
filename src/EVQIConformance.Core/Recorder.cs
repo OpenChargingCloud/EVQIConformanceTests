@@ -31,15 +31,20 @@ namespace cloud.charging.open.EVQI.Conformance
     public sealed class Recorder(String         Product,
                                  String         Role,
                                  String         Transport,
-                                 String         Case)
+                                 String         Case,
+                                 String         Protocol   = "ocpp")
     {
 
         private readonly Lock                   writing       = new();
         private readonly Int64                  started       = Stopwatch.GetTimestamp();
-        private readonly RunInfo                run           = new (Product, Role, Transport, Case, DateTimeOffset.UtcNow);
+        private readonly RunInfo                run           = new (Product, Role, Transport, Case, DateTimeOffset.UtcNow, Protocol);
         private readonly List<TranscriptEvent>  events        = [];
         private readonly HashSet<Int32>         ended         = [];
         private          Int32                  connections;
+
+        /// <summary>"wss" or "ssh".</summary>
+        public String Transport
+            => run.Transport;
 
         /// <summary>
         /// A number for a new connection.
