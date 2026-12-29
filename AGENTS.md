@@ -1,7 +1,5 @@
 # AGENTS.md
 
-> **Language / Sprache:** **English (`AGENTS.md`)** | [Deutsch (`AGENTS.de.md`)](AGENTS.de.md)
-
 Rules for AI coding agents in this repository. What the project does is in the [README](README.md), why and what comes next in the [work plan](PLAN.en.md), and what the tests have found in the [findings](FINDINGS.en.md). Read the README first. Chapter 2 of the plan lists the decisions already made (E1 to E18); do not reopen them on your own.
 
 ## What must not change
@@ -83,7 +81,7 @@ dotnet test conformance/EVQIConformance.Transport.Tests -p:SkipFrontendBuild=tru
 
 **Documents**
 
-- Every document exists in English and German: `NAME.en.md` and `NAME.de.md`. `README.md` and `AGENTS.md` are the English versions of `README.de.md` and `AGENTS.de.md`, because tools look for these names.
+- Every document exists in English and German: `NAME.en.md` and `NAME.de.md`. The English README is `README.md`, because tools look for that name. The only exception is this file: it is for agents and exists in English only.
 - Always change both in the same commit. The English text is authoritative, and a contradiction is a defect in both.
 - Short sentences and plain words. Do not claim more than was tested, and name the limits.
 
