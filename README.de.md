@@ -80,7 +80,7 @@ Die Verläufe liegen dann in `conformance/EVQIConformance.Transport.Tests/bin/De
 
 - Für SSH selbst nutzt der Prüfstand dieselbe Bibliothek wie die ersten Prüflinge (Hermod). Ein Fehler, den beide Enden teilen, fällt hier nicht auf. Die WebSocket-Frames und die Nachrichten-Frames über SSH liest eigener Code.
 - OCPI wird nur als JSON geprüft. Noch nicht geprüft werden CBOR, die Kommandos und ihre späteren Ergebnisse, `response_url`, wiederholte und gleichzeitige Anfragen, ob die Listen vollständig sind und ob die Module tun, wofür sie da sind.
-- Wo ein Produkt wegen eines Befundes gar nicht erst antwortet, bleiben die Anforderungen dahinter *Inconclusive*. Zurzeit ist das so, wenn CSMS und EMSP die Verbindung über OCPI selbst aufbauen (F-07).
+- Wo ein Produkt wegen eines Befundes gar nicht erst antwortet, bleiben die Anforderungen dahinter *Inconclusive*. Zurzeit gibt es keinen solchen Befund.
 - Ein Kommandozeilenwerkzeug für fremde Produkte gibt es noch nicht; ein Adapter für ein Produkt wird in C# geschrieben.
 - Bisher lief alles nur unter Windows.
 

@@ -14,10 +14,10 @@ F-01 und F-02 wurden am 2026-12-26 unter Windows gefunden: Ladestation und CSMS 
 | F-04 | CSMS, EMSP | `EVQI-NET-OCPI-10` | must | offen |
 | F-05 | CSMS, EMSP | `EVQI-NET-OCPI-01`, `-02` | must | offen |
 | F-06 | CSMS, EMSP | `EVQI-NET-OCPI-02` | must | offen |
-| F-07 | CSMS, EMSP | `EVQI-NET-OCPI-12` | must | offen |
-| F-08 | EMSP | `EVQI-NET-OCPI-09` | must | offen |
+| F-07 | CSMS, EMSP | `EVQI-NET-OCPI-12` | must | behoben am 2026-12-30 |
+| F-08 | EMSP | `EVQI-NET-OCPI-09` | must | behoben am 2026-12-30 |
 
-Station und CSMS haben über OCPP alle anderen Anforderungen erfüllt, CSMS und EMSP über OCPI ebenso, wenn der Prüfstand die Verbindung aufgebaut hat. Bauen sie die Verbindung selbst auf, bleiben wegen F-07 die meisten Anforderungen an die Nachrichten offen.
+Station und CSMS haben über OCPP alle anderen Anforderungen erfüllt, CSMS und EMSP über OCPI ebenso. Seit F-07 behoben ist, lässt sich das auch beurteilen, wenn sie die Verbindung selbst aufbauen. Zuletzt getestet wurde mit EVChargingTestEnvironment `8b550fd`, unter Windows.
 
 ## F-01: Die Station macht nach einem WELCOME ohne Subprotokoll weiter
 
@@ -39,11 +39,11 @@ Der Client sendet jetzt auch CLOSE `1002`, wenn der Server ein nicht angebotenes
 
 ## F-03: Eine Aktion mit Versionsangabe ist nicht bekannt
 
-`GetLocations.v2.3.0` und `ocpi.GetLocations.v2.3.0` sind auf einer Verbindung mit `ocpi2.3.0` dasselbe wie `GetLocations` ([OCPI over WebSocket and SSH][ocpi], Abschnitt 5.3). CSMS und EMSP antworten auf beide mit `NotImplemented`. In Abschnitt 12.2 des Papiers steht das schon als nicht gebaut.
+`GetLocations.v2.3.0` und `ocpi.GetLocations.v2.3.0` sind auf einer Verbindung mit `ocpi2.3.0` dasselbe wie `GetLocations` ([OCPI over WebSocket and SSH][ocpi], Abschnitt 5.3). CSMS und EMSP antworten auf beide mit `NotImplemented`. In Abschnitt 12.2 des Papiers steht das schon als nicht gebaut. Es ist gleich, ob der Prüfstand die Verbindung aufbaut oder das Produkt; das Zweite war erst zu sehen, als F-07 behoben war.
 
 ## F-04: Objekte aus der Zukunft werden angenommen
 
-Der Prüfstand sendet ein Objekt, dessen `last_updated` 10 Minuten voraus ist. CSMS und EMSP nehmen es an. Sie müssten es mit `FormationViolation` ablehnen (Abschnitt 10.6), denn ein solches Objekt blockiert jede spätere Änderung, bis seine Zeit gekommen ist. In WWCP_OCPI fand sich keine Prüfung dafür.
+Der Prüfstand sendet ein Objekt, dessen `last_updated` 10 Minuten voraus ist. CSMS und EMSP nehmen es an. Sie müssten es mit `FormationViolation` ablehnen (Abschnitt 10.6), denn ein solches Objekt blockiert jede spätere Änderung, bis seine Zeit gekommen ist. In WWCP_OCPI fand sich keine Prüfung dafür. Auch hier ist es gleich, wer die Verbindung aufbaut. Beim CSMS war das erst zu sehen, als F-07 behoben war.
 
 ## F-05: OCPI läuft ohne Subprotokoll weiter
 
@@ -70,6 +70,14 @@ Verletzt ist damit `EVQI-NET-OCPI-12`. Weil das Produkt auch richtige Anfragen a
 Der EMSP hat zwei CPOs als Partner und baut die Verbindung zu einem davon auf. Dieser sendet einen Standort des anderen. Der EMSP nimmt ihn an. Er müsste mit `SecurityError` antworten (Abschnitt 4.4): Sonst kann jeder CPO, den er anwählt, die Standorte aller anderen ändern.
 
 Die Ursache ist F-07: Ohne zu wissen, wer am anderen Ende ist, prüft der EMSP nur, ob der Eigentümer einer seiner Partner ist. Baut der CPO die Verbindung auf, lehnt der EMSP richtig ab.
+
+## Wie F-07 und F-08 behoben wurden
+
+Die Einstellungen einer Verbindung über OCPI dürfen jetzt sagen, welche Partei am anderen Ende ist, z. B. `"remoteNodeId": "DE-GEF"`. CSMS und EMSP behandeln dann alles, was darüber kommt, als von dieser Partei und von niemandem sonst. Das ist in WWCP_Node seit `a7cb185`, in WWCP_OCPI seit `0617cc5c`, im CSMS seit `e1075ff` und im EMSP seit `aa9270b` so.
+
+Nennt eine Verbindung keine bekannte Partei, lehnen beide mit `SecurityError` ab, was etwas lesen oder ändern würde. Es gibt zwei Ausnahmen, beide beim EMSP: Hat er nur einen CPO als Partner, hält er das andere Ende für diesen, und er beantwortet weiterhin, ob eine Karte laden darf.
+
+Der Prüfstand gibt jetzt an, wer er ist, wenn er ein Produkt die Verbindung aufbauen lässt, so wie es ein Betreiber täte. Eine Verbindung ohne diese Angabe wird hier nicht getestet.
 
 [ocpi]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/OCPI/OCPI-over-WebSocket-and-SSH.md
 [paper]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureConnections/SSH-Transport.md

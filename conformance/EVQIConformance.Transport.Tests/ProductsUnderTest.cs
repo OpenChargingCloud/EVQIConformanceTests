@@ -151,8 +151,7 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         #region OCPI: a connection to the bench, or one the bench makes
 
         /// <summary>
-        /// Let a product dial the bench over OCPI, as its operator would tell it. Neither the CSMS nor the
-        /// EMSP can be told which party the other end is: they refuse a connection that says so.
+        /// Let a product dial the bench over OCPI, as its operator would tell it, and which party the bench is.
         /// </summary>
         /// <param name="Login">The name the product comes under.</param>
         /// <param name="Bench">Who the bench is.</param>
@@ -180,7 +179,7 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
             Assert.That(Node.Connections.TryAddConnection(I18NString.Create("The test bench"),
                                                           HTTPURL.Parse(Server is WebSocketBenchServer ? $"wss://127.0.0.1:{Server.Port}/{Login}" : $"ssh://{Login}@127.0.0.1:{Server.Port}"),
                                                           Bench.IsCPO ? "CPO" : "EMSP", true, authentication, null, out _, out error,
-                                                          SshHostKey: (Server as SSHBenchServer)?.Fingerprint, Encoding: "json", OCPIVersion: OCPI.Version),
+                                                          SshHostKey: (Server as SSHBenchServer)?.Fingerprint, Encoding: "json", OCPIVersion: OCPI.Version, RemoteNodeId: NameOf(Bench)),
                         Is.True, error);
 
         }

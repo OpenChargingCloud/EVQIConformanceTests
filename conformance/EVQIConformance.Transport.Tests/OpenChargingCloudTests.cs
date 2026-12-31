@@ -59,10 +59,13 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
             // F-03: an action that names its version is not known.
             new (CSMSUnderTest.Name, "server", "EVQI-NET-OCPI-07"),
             new (EMSPUnderTest.Name, "server", "EVQI-NET-OCPI-07"),
+            new (CSMSUnderTest.Name, "client", "EVQI-NET-OCPI-07"),
+            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-07"),
 
             // F-04: an object from the future is taken.
             new (CSMSUnderTest.Name, "server", "EVQI-NET-OCPI-10"),
             new (EMSPUnderTest.Name, "server", "EVQI-NET-OCPI-10"),
+            new (CSMSUnderTest.Name, "client", "EVQI-NET-OCPI-10"),
             new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-10"),
 
             // F-05: OCPI without a subprotocol, over SSH on both sides, and over a WebSocket as a client.
@@ -73,17 +76,7 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
 
             // F-06: over a WebSocket, another subprotocol ends the connection without a CLOSE.
             new (CSMSUnderTest.Name, "client", "EVQI-NET-OCPI-02", "wss", "unoffered-subprotocol"),
-            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-02", "wss", "unoffered-subprotocol"),
-
-            // F-07: who dials does not know who is at the other end, and answers hardly anything. So most
-            // of the rest cannot be judged there.
-            new (CSMSUnderTest.Name, "client", "EVQI-NET-OCPI-12"),
-            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-12"),
-            .. new[] { "03", "04", "06", "07", "08", "09", "10", "11" }.Select(number => new Known(CSMSUnderTest.Name, "client", $"EVQI-NET-OCPI-{number}", Verdict: Verdict.Inconclusive)),
-            .. new[] { "03", "04", "06", "07", "08",             "11" }.Select(number => new Known(EMSPUnderTest.Name, "client", $"EVQI-NET-OCPI-{number}", Verdict: Verdict.Inconclusive)),
-
-            // F-08: an EMSP that dials takes from one CPO what belongs to another.
-            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-09")
+            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-02", "wss", "unoffered-subprotocol")
 
         ];
 

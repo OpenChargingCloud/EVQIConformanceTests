@@ -80,7 +80,7 @@ The transcripts are then in `conformance/EVQIConformance.Transport.Tests/bin/Deb
 
 - For SSH itself, the bench uses the same library as the first products under test (Hermod). A fault that both ends share does not show here. The WebSocket frames and the message frames over SSH are read by code of its own.
 - OCPI is tested as JSON only. Not tested yet are CBOR, the commands and their later results, `response_url`, repeated and simultaneous requests, whether the lists are complete, and whether the modules do what they are for.
-- Where a finding keeps a product from answering at all, the requirements behind it stay *Inconclusive*. At the moment that is so for CSMS and EMSP where they dial over OCPI (F-07).
+- Where a finding keeps a product from answering at all, the requirements behind it stay *Inconclusive*. At the moment there is no such finding.
 - There is no command line tool for third-party products yet; an adapter for a product is written in C#.
 - So far this has only been run on Windows.
 

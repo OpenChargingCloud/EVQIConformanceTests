@@ -14,10 +14,10 @@ F-01 and F-02 were found on 2026-12-26 under Windows: charging station and CSMS 
 | F-04 | CSMS, EMSP | `EVQI-NET-OCPI-10` | must | open |
 | F-05 | CSMS, EMSP | `EVQI-NET-OCPI-01`, `-02` | must | open |
 | F-06 | CSMS, EMSP | `EVQI-NET-OCPI-02` | must | open |
-| F-07 | CSMS, EMSP | `EVQI-NET-OCPI-12` | must | open |
-| F-08 | EMSP | `EVQI-NET-OCPI-09` | must | open |
+| F-07 | CSMS, EMSP | `EVQI-NET-OCPI-12` | must | mended on 2026-12-30 |
+| F-08 | EMSP | `EVQI-NET-OCPI-09` | must | mended on 2026-12-30 |
 
-Station and CSMS met all other requirements over OCPP, and CSMS and EMSP met all others over OCPI where the bench dialled them. Where they dial themselves, F-07 leaves most of the message requirements undecided.
+Station and CSMS met all other requirements over OCPP, and CSMS and EMSP met all others over OCPI. Since F-07 is mended, this can also be judged where they dial themselves. It was tested last with EVChargingTestEnvironment `8b550fd`, under Windows.
 
 ## F-01: The station goes on after a WELCOME without a subprotocol
 
@@ -39,11 +39,11 @@ The client now also sends CLOSE `1002` when the server chooses a subprotocol tha
 
 ## F-03: An action that names its version is not known
 
-`GetLocations.v2.3.0` and `ocpi.GetLocations.v2.3.0` are `GetLocations` on a connection of `ocpi2.3.0` ([OCPI over WebSocket and SSH][ocpi], section 5.3). CSMS and EMSP answer both with `NotImplemented`. Section 12.2 of the paper already lists this as not built.
+`GetLocations.v2.3.0` and `ocpi.GetLocations.v2.3.0` are `GetLocations` on a connection of `ocpi2.3.0` ([OCPI over WebSocket and SSH][ocpi], section 5.3). CSMS and EMSP answer both with `NotImplemented`. Section 12.2 of the paper already lists this as not built. It is the same whether the bench dials them or they dial the bench; the second could only be seen once F-07 was mended.
 
 ## F-04: Objects from the future are taken
 
-The bench sends an object whose `last_updated` is 10 minutes ahead. CSMS and EMSP take it. They should refuse it with `FormationViolation` (section 10.6), as such an object blocks every later change until its time has come. No check for this was found in WWCP_OCPI.
+The bench sends an object whose `last_updated` is 10 minutes ahead. CSMS and EMSP take it. They should refuse it with `FormationViolation` (section 10.6), as such an object blocks every later change until its time has come. No check for this was found in WWCP_OCPI. Here, too, it does not matter who dials. For the CSMS that could only be seen once F-07 was mended.
 
 ## F-05: OCPI goes on without a subprotocol
 
@@ -70,6 +70,14 @@ What fails is `EVQI-NET-OCPI-12`. Because the product also refuses requests that
 The EMSP has two CPOs as partners, and dials one of them. This one sends a location of the other one. The EMSP takes it. It should answer `SecurityError` (section 4.4): otherwise every CPO it dials can change the locations of all others.
 
 The cause is F-07: without knowing who is at the other end, the EMSP only checks that the owner is one of its partners. Where the CPO dials, it refuses rightly.
+
+## How F-07 and F-08 were mended
+
+The settings of a connection over OCPI may now say which party is at its other end, e.g. `"remoteNodeId": "DE-GEF"`. CSMS and EMSP then treat what comes over it as coming from that party, and nobody else. This is in WWCP_Node since `a7cb185`, in WWCP_OCPI since `0617cc5c`, in the CSMS since `e1075ff` and in the EMSP since `aa9270b`.
+
+Where a connection names no known party, both refuse with `SecurityError` whatever would read or change something. There are two exceptions, both at the EMSP: with only one CPO as a partner, it takes the other end to be that one, and it still answers whether a card may charge.
+
+The bench now names itself when it has a product dial it, as an operator would. A connection without a name is not tested here.
 
 [ocpi]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/OCPI/OCPI-over-WebSocket-and-SSH.md
 [paper]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureConnections/SSH-Transport.md
