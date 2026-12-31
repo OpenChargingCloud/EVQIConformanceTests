@@ -54,31 +54,7 @@ namespace cloud.charging.open.EVQI.Conformance.Transport.Tests
         /// that whoever mends it learns here that the finding can go. Where a finding hides whether
         /// something else is met, that is Inconclusive.
         /// </summary>
-        private static readonly Known[] known = [
-
-            // F-03: an action that names its version is not known.
-            new (CSMSUnderTest.Name, "server", "EVQI-NET-OCPI-07"),
-            new (EMSPUnderTest.Name, "server", "EVQI-NET-OCPI-07"),
-            new (CSMSUnderTest.Name, "client", "EVQI-NET-OCPI-07"),
-            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-07"),
-
-            // F-04: an object from the future is taken.
-            new (CSMSUnderTest.Name, "server", "EVQI-NET-OCPI-10"),
-            new (EMSPUnderTest.Name, "server", "EVQI-NET-OCPI-10"),
-            new (CSMSUnderTest.Name, "client", "EVQI-NET-OCPI-10"),
-            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-10"),
-
-            // F-05: OCPI without a subprotocol, over SSH on both sides, and over a WebSocket as a client.
-            new (CSMSUnderTest.Name, "server", "EVQI-NET-OCPI-01", "ssh", "no-subprotocol"),
-            new (EMSPUnderTest.Name, "server", "EVQI-NET-OCPI-01", "ssh", "no-subprotocol"),
-            new (CSMSUnderTest.Name, "client", "EVQI-NET-OCPI-02", null,  "no-subprotocol"),
-            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-02", null,  "no-subprotocol"),
-
-            // F-06: over a WebSocket, another subprotocol ends the connection without a CLOSE.
-            new (CSMSUnderTest.Name, "client", "EVQI-NET-OCPI-02", "wss", "unoffered-subprotocol"),
-            new (EMSPUnderTest.Name, "client", "EVQI-NET-OCPI-02", "wss", "unoffered-subprotocol")
-
-        ];
+        private static readonly Known[] known = [ ];
 
         /// <summary>
         /// A known finding: where, and what the verdict is as long as it is there.

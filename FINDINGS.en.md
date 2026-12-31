@@ -10,14 +10,14 @@ F-01 and F-02 were found on 2026-12-26 under Windows: charging station and CSMS 
 |---|---|---|---|---|
 | F-01 | Charging station | `EVQI-NET-OCPP-SSH-05` | should | mended on 2026-12-26 |
 | F-02 | CSMS | `EVQI-NET-OCPP-SSH-05` | should | mended on 2026-12-26 |
-| F-03 | CSMS, EMSP | `EVQI-NET-OCPI-07` | must | open |
-| F-04 | CSMS, EMSP | `EVQI-NET-OCPI-10` | must | open |
-| F-05 | CSMS, EMSP | `EVQI-NET-OCPI-01`, `-02` | must | open |
-| F-06 | CSMS, EMSP | `EVQI-NET-OCPI-02` | must | open |
+| F-03 | CSMS, EMSP | `EVQI-NET-OCPI-07` | must | mended on 2026-12-31 |
+| F-04 | CSMS, EMSP | `EVQI-NET-OCPI-10` | must | mended on 2026-12-31 |
+| F-05 | CSMS, EMSP | `EVQI-NET-OCPI-01`, `-02` | must | mended on 2026-12-31 |
+| F-06 | CSMS, EMSP | `EVQI-NET-OCPI-02` | must | mended on 2026-12-31 |
 | F-07 | CSMS, EMSP | `EVQI-NET-OCPI-12` | must | mended on 2026-12-30 |
 | F-08 | EMSP | `EVQI-NET-OCPI-09` | must | mended on 2026-12-30 |
 
-Station and CSMS met all other requirements over OCPP, and CSMS and EMSP met all others over OCPI. Since F-07 is mended, this can also be judged where they dial themselves. It was tested last with EVChargingTestEnvironment `8b550fd`, under Windows.
+No finding is open. The station and the CSMS meet all requirements over OCPP that are tested here, and the CSMS and the EMSP all those over OCPI. What is not tested is in the [README](README.md#limits). It was tested last with EVChargingTestEnvironment `1c23f67`, under Windows.
 
 ## F-01: The station goes on after a WELCOME without a subprotocol
 
@@ -55,6 +55,17 @@ Over SSH this is what F-01 and F-02 were for OCPP. Hermod has had the option `Re
 ## F-06: Over a WebSocket, a foreign subprotocol ends the connection without a CLOSE
 
 When the server chooses a subprotocol that the client did not offer, CSMS and EMSP end the connection at once, but without CLOSE `1002` (section 3.2). The server does not learn why. Over SSH they send it. The cause is in Hermod's `WebSocketClient`: it cancels the connection.
+
+## How F-03 to F-06 were mended
+
+- **F-03:** WWCP_OCPI now reads the name of an action as the paper says: a namespace, the action and a version. `GetLocations.v2.3.0` and `ocpi.GetLocations.v2.3.0` are `GetLocations` then, and what a partner may do is checked for `GetLocations`, however it is written. An action of another version is still answered with `NotImplemented`, now with the versions there are.
+- **F-04:** For OCPI 2.3.0, WWCP_OCPI refuses with `FormationViolation` what was changed more than 5 minutes in the future. This also goes for the EVSEs and connectors within a location, and for changes to a part of an object. What comes over HTTP is not checked for this.
+- **F-05:** WWCP_OCPI now switches on `RequireSubprotocol` over SSH. Hermod's `WebSocketClient` has this option now as well; it is off by default, and on for OCPI.
+- **F-06:** Hermod's `WebSocketClient` sends CLOSE `1002` before it hangs up. This goes for all protocols, not just for OCPI.
+
+While mending F-05, another fault was found that the bench cannot see: after such an end, CSMS and EMSP would have shown the connection as connected. They now show it as refused, and say why.
+
+This is in Hermod since `7e82fe28`, in WWCP_OCPI since `d0cc06a4` and in WWCP_Node since `8d67f05`.
 
 ## F-07: Who dials does not know who is at the other end
 
